@@ -28,12 +28,12 @@ All Persian (and English) UI texts, birthday wishes, and game labels live in `sr
 ## Local Development
 
 ```bash
-npm install
-npm run dev
+bun install
+bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
 ## Deploy on Vercel
 
-Push this repository to GitHub and import it at [vercel.com/new](https://vercel.com/new) — Next.js is auto-detected with zero extra configuration.
+Push this repository to GitHub and import it at [vercel.com/new](https://vercel.com/new) — Next.js is auto-detected with zero extra configuration, and Vercel installs with Bun because it finds `bun.lock`.
