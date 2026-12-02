@@ -64,3 +64,12 @@ export {
   RoyalCrownPedestal3D,
   SwanPond3D,
 } from "./CastleGardenAssets";
+
+export {
+  BalloonGarden3D,
+  FairyMushroomHouse3D,
+  BunnyMeadow3D,
+  SwingSet3D,
+  Slide3D,
+  RainbowHopscotch3D,
+} from "./GardenSpotsAssets";

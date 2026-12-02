@@ -3,21 +3,23 @@ import type { Vec3 } from "./types";
 // Layout space vs. world space
 //
 // All game data (worldData.ts, physics, rides, triggers, music zones, playerWorldPos) is written in
-// "layout" coordinates: the garden in the middle, each land 7.5 m across its bridge. The lands are
-// drawn further out than that: each land is moved LAND_GAP metres away from the garden, and its
-// bridge is drawn that much longer. warpToWorld maps a layout point to where it is drawn:
+// "layout" coordinates: the garden in the middle, each land just past it. In layout each bridge is only
+// a 1 m strip between the garden's edge and its land (the garden fills the rest of the space up to the
+// lands). The lands are drawn further out than that: each land is moved LAND_GAP metres away from the
+// garden, and its bridge is drawn that much longer. warpToWorld maps a layout point to where it is drawn:
 //
 // - in the garden: unchanged
 // - on a land: moved out by LAND_GAP (lands are drawn inside a group with landShift(), so their own
 //   meshes keep using layout coordinates)
-// - on a bridge: stretched along the bridge, so the 7.5 m layout bridge covers the longer drawn one
+// - on a bridge: stretched along the bridge, so the 1 m layout strip covers the long drawn bridge
 //
 // Only the drawing (player, camera, pickups, things outside the land groups) and taps on the ground
-// (warpToLayout) cross between the two. Movement is slowed along a bridge by the same stretch, so the
-// unicorn keeps her normal speed on screen.
+// (warpToLayout) cross between the two. The unicorn's steps are measured where she is drawn
+// (stepDrawn), so she keeps her normal speed on screen on the stretched bridges too, and pickups are
+// measured where they are drawn.
 
-/** Extra distance between the garden and each land (added to every bridge) */
-export const LAND_GAP = 12;
+/** Extra distance between the garden and each land: each drawn bridge is 1 m + LAND_GAP long */
+export const LAND_GAP = 17;
 
 export type LandId = "castle" | "frozen" | "dino" | "melody";
 
@@ -33,11 +35,12 @@ type Band = {
   across: [number, number];
 };
 
+// start = the garden deck's edge (GARDEN_DECK in worldData.ts), end = the land's edge
 const BANDS: Band[] = [
-  { land: "dino", axis: "x", sign: 1, start: 20.0, end: 27.5, across: [-22, 26] },
-  { land: "frozen", axis: "x", sign: -1, start: 20.0, end: 27.5, across: [-22, 26] },
-  { land: "castle", axis: "z", sign: -1, start: 17.0, end: 24.5, across: [-26, 26] },
-  { land: "melody", axis: "z", sign: 1, start: 21.0, end: 28.5, across: [-23, 23] },
+  { land: "dino", axis: "x", sign: 1, start: 26.5, end: 27.5, across: [-22, 26] },
+  { land: "frozen", axis: "x", sign: -1, start: 26.5, end: 27.5, across: [-22, 26] },
+  { land: "castle", axis: "z", sign: -1, start: 23.5, end: 24.5, across: [-26, 26] },
+  { land: "melody", axis: "z", sign: 1, start: 27.5, end: 28.5, across: [-23, 23] },
 ];
 
 const SHIFTS: Record<LandId, Vec3> = {
@@ -103,21 +106,19 @@ export function toWorld(p: readonly number[]): Vec3 {
 }
 
 /**
- * How much one layout metre is stretched along x and z at a layout point (1 off the bridges).
- * Dividing a step by it keeps the drawn speed the same on the longer bridges.
+ * Moves a layout point by a step measured where it is drawn (dx, dz in drawn metres) and returns the
+ * new layout point. Off the bridges this is just (x + dx, z + dz); on a bridge the step shrinks by the
+ * bridge's stretch, and a step that crosses a bridge's end is split correctly at the seam.
  */
-export function stretchAt(x: number, z: number): [number, number] {
-  let sx = 1;
-  let sz = 1;
-  for (const b of BANDS) {
-    if (!inBand(b, x, z)) continue;
-    const along = (b.axis === "x" ? x : z) * b.sign;
-    if (along >= b.end) continue;
-    const k = (b.end - b.start + LAND_GAP) / (b.end - b.start);
-    if (b.axis === "x") sx = k;
-    else sz = k;
-  }
-  return [sx, sz];
+export function stepDrawn(x: number, z: number, dx: number, dz: number): [number, number] {
+  const [wx, wz] = warpToWorld(x, z);
+  return warpToLayout(wx + dx, wz + dz);
+}
+
+/** Layout coordinate along a land's bridge axis at fraction f of the drawn bridge (0 = garden end, 1 = land end) */
+export function bridgeAlong(land: LandId, f: number): number {
+  const b = BANDS.find((band) => band.land === land)!;
+  return (b.start + (b.end - b.start) * f) * b.sign;
 }
 
 export type BridgeSpan = {

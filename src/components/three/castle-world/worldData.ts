@@ -16,40 +16,47 @@ import type {
   WalkableRamp,
   WalkableZone,
 } from "./types";
+import { bridgeAlong } from "./worldSpace";
 
 // Expanded multi-zone open castle kingdom!
 // 9 seamlessly connected walkable zones: Main Grass Island <-> Royal Bridge <-> Royal Castle, Crystal Ice Bridge <-> Frozen Land, Dino Log Bridge <-> Dinosaur Land, & Pastel Ribbon Bridge <-> My Melody & Kuromi Land
+// The main garden island's grass deck. Its edges are where the four bridges start (worldSpace.ts BANDS); in layout
+// each bridge is a 1 m strip from here to its land, drawn 18 m long.
+export const GARDEN_DECK = { minX: -26.5, maxX: 26.5, minZ: -23.5, maxZ: 27.5 } as const;
+
 export const WALKABLE_ZONES: WalkableZone[] = [
-  { id: "grass", minX: -18.6, maxX: 18.6, minZ: -15.8, maxZ: 18.8 },
-  { id: "bridge", minX: -2.0, maxX: 2.0, minZ: -25.4, maxZ: -15.8 },
+  // The garden lawn stops a unicorn-radius inside its fences (x = ±25.9, north z = -22.9, south z = 26.1)
+  { id: "grass", minX: -25.1, maxX: 25.1, minZ: -22.3, maxZ: 25.3 },
+  { id: "bridge", minX: -2.0, maxX: 2.0, minZ: -25.4, maxZ: -22.3 },
   { id: "castle", minX: -22.0, maxX: 22.0, minZ: -69.6, maxZ: -25.2 },
   // Mirror of the dino side: the bridge zone runs a little onto Frozen Land so its west end meets the frozen zone,
   // which stops a unicorn-radius inside the ice fences (east fence x = -28.1, west x = -66.9, north z = -20.4, south z = 24.4)
-  { id: "frozenBridge", minX: -28.8, maxX: -18.4, minZ: 0.0, maxZ: 4.0 },
+  { id: "frozenBridge", minX: -28.8, maxX: -24.9, minZ: 0.0, maxZ: 4.0 },
   { id: "frozen", minX: -66.2, maxX: -28.75, minZ: -19.7, maxZ: 23.7 },
   // The bridge zone runs a little onto the island so its east end meets the dino zone, which stops a
   // unicorn-radius inside the bamboo fences (west fence x = 28.1, east x = 66.9, north z = -20.4, south z = 24.4)
-  { id: "dinoBridge", minX: 18.4, maxX: 28.8, minZ: 0.0, maxZ: 4.0 },
+  { id: "dinoBridge", minX: 24.9, maxX: 28.8, minZ: 0.0, maxZ: 4.0 },
   { id: "dino", minX: 28.75, maxX: 66.2, minZ: -19.7, maxZ: 23.7 },
-  { id: "melodyBridge", minX: -2.0, maxX: 2.0, minZ: 18.4, maxZ: 29.2 },
+  { id: "melodyBridge", minX: -2.0, maxX: 2.0, minZ: 24.9, maxZ: 29.2 },
   // My Melody & Kuromi Land: stops a unicorn-radius inside the ribbon fences (x = ±21.4, south z = 71.9)
   { id: "melody", minX: -20.4, maxX: 20.4, minZ: 29.0, maxZ: 70.9 },
 ];
 
-export const BRIDGE_SOUTH_Z = -16.2;
+// Tap-to-move steering: where each bridge begins on the garden side (just outside the lawn) and on the land side
+export const BRIDGE_SOUTH_Z = -22.7;
 export const BRIDGE_NORTH_Z = -25.2;
 
-export const FROZEN_BRIDGE_EAST_X = -19.2;
+export const FROZEN_BRIDGE_EAST_X = -25.7;
 // Where tap-to-move steering stops treating the player as "on the bridge" (just east of the frozen zone, x -28.75)
 export const FROZEN_BRIDGE_WEST_X = -28.7;
 export const FROZEN_BRIDGE_CENTER_Z = 2.0;
 
-export const DINO_BRIDGE_WEST_X = 19.2;
+export const DINO_BRIDGE_WEST_X = 25.7;
 // Where tap-to-move steering stops treating the player as "on the bridge" (just west of the dino zone, x 28.75)
 export const DINO_BRIDGE_EAST_X = 28.7;
 export const DINO_BRIDGE_CENTER_Z = 2.0;
 
-export const MELODY_BRIDGE_NORTH_Z = 19.2;
+export const MELODY_BRIDGE_NORTH_Z = 25.7;
 export const MELODY_BRIDGE_SOUTH_Z = 28.8;
 
 // Two-level Royal Castle Platform elevation & sloped ramp geometry
@@ -201,6 +208,68 @@ export function melodyWheelSeat(a: number): Vec3 {
 // Kept empty (no corner terraces on the main grass island) while preserving extensibility in physics/terrain
 export const RAISED_TERRACES: RaisedTerrace[] = [];
 
+// ---- Garden spots in the outer ring of the big garden island
+/** Point at distance r and angle deg (0° = east, 90° = south) around a centre */
+const around = (c: Vec3, r: number, deg: number, y = 0): Vec3 => [
+  c[0] + Math.cos((deg * Math.PI) / 180) * r,
+  y,
+  c[2] + Math.sin((deg * Math.PI) / 180) * r,
+];
+
+// North-west: Balloon Garden, a round party platform with a stack of gifts and a big bunch of balloons,
+// and three more gifts round it with balloons of their own
+export const GARDEN_BALLOON_POS: Vec3 = [-17.5, 0, -16.0];
+export const GARDEN_BALLOON_GIFTS: GiftSpot[] = [
+  { pos: around(GARDEN_BALLOON_POS, 1.85, 30), scale: 1.15, boxColor: "#7dd3fc", ribbonColor: "#fde047" },
+  { pos: around(GARDEN_BALLOON_POS, 1.85, 150), scale: 1.05, boxColor: "#fde047", ribbonColor: "#ff6eb4" },
+  { pos: around(GARDEN_BALLOON_POS, 1.85, 270), scale: 1.1, boxColor: "#c084fc", ribbonColor: "#ffffff" },
+];
+
+// North-east: Fairy Mushroom House in a ring of bouncy mushrooms (hearts float above three of them)
+export const GARDEN_MUSHROOM_HOUSE_POS: Vec3 = [18.0, 0, -16.5];
+export const GARDEN_MUSHROOM_HOUSE_R = 1.6;
+const GARDEN_MUSHROOM_RING = [0, 60, 120, 180, 240, 300].map((deg) => around(GARDEN_MUSHROOM_HOUSE_POS, 3.5, deg));
+
+// South-west: Bunny Meadow, a carrot patch (walkable), a burrow and three bunny friends
+export const GARDEN_CARROT_PATCH_POS: Vec3 = [-17.5, 0, 20.0];
+export const GARDEN_CARROT_PATCH_SIZE: [number, number] = [4.4, 3.0];
+export const GARDEN_BURROW_POS: Vec3 = [-22.2, 0, 21.8];
+export const GARDEN_BURROW_R = 1.0;
+export const GARDEN_BUNNY_SPOTS: { pos: Vec3; variant: "pink" | "purple"; rotY: number }[] = [
+  { pos: [-14.6, 0, 18.4], variant: "pink", rotY: -0.9 },
+  { pos: [-20.6, 0, 18.0], variant: "purple", rotY: 0.7 },
+  { pos: [-15.0, 0, 22.6], variant: "pink", rotY: -2.4 },
+];
+
+// South-east: Playground, a swing set (two swings) and a little slide
+export const GARDEN_SWING_POS: Vec3 = [16.5, 0, 22.0];
+export const GARDEN_SWING_HALF_W = 2.2;
+export const GARDEN_SLIDE_POS: Vec3 = [22.0, 0, 16.5];
+
+// South: Rainbow Hopscotch on the lawn east of the south path (rows run east)
+export const GARDEN_HOPSCOTCH_POS: Vec3 = [7.6, 0, 22.0];
+
+/** Solid parts of the garden spots */
+export const GARDEN_SPOT_OBSTACLES: CircleObstacle[] = [
+  // One circle round the platform and its gifts: the gaps between them are too narrow to walk through
+  { x: GARDEN_BALLOON_POS[0], z: GARDEN_BALLOON_POS[2], r: 2.3 },
+  { x: GARDEN_MUSHROOM_HOUSE_POS[0], z: GARDEN_MUSHROOM_HOUSE_POS[2], r: GARDEN_MUSHROOM_HOUSE_R },
+  { x: GARDEN_BURROW_POS[0], z: GARDEN_BURROW_POS[2], r: GARDEN_BURROW_R },
+  ...GARDEN_BUNNY_SPOTS.map((b) => ({ x: b.pos[0], z: b.pos[2], r: 0.45 })),
+];
+export const GARDEN_SPOT_CAPSULES: CapsuleObstacle[] = [
+  // Swing set: the A-frame legs and the swinging seats
+  {
+    ax: GARDEN_SWING_POS[0] - GARDEN_SWING_HALF_W,
+    az: GARDEN_SWING_POS[2],
+    bx: GARDEN_SWING_POS[0] + GARDEN_SWING_HALF_W,
+    bz: GARDEN_SWING_POS[2],
+    r: 0.95,
+  },
+  // Slide: ladder at the north end, chute down to the south
+  { ax: GARDEN_SLIDE_POS[0], az: GARDEN_SLIDE_POS[2] - 2.1, bx: GARDEN_SLIDE_POS[0], bz: GARDEN_SLIDE_POS[2] + 1.9, r: 0.7 },
+];
+
 export const SKY_MINI_ISLANDS: SkyMiniIslandSpot[] = [
   // Frozen Land glacier mini-islands (West, past the island's west edge at x = -67.5)
   { pos: [-75, -1.5, -12], size: 5.5, treeColor: "#7dd3fc", theme: "frozen" },
@@ -218,20 +287,25 @@ export const SKY_MINI_ISLANDS: SkyMiniIslandSpot[] = [
   { pos: [31, -1.4, 42], size: 5.0, treeColor: "#c084fc", theme: "melody" },
   { pos: [-30, -0.6, 64], size: 4.5, treeColor: "#fbcfe8", theme: "melody" },
   { pos: [30, -0.6, 64], size: 4.5, treeColor: "#d8b4fe", theme: "melody" },
+  // Garden meadow mini-islands in the corners between the lands (not moved with any land)
+  { pos: [-36, -1.4, -34], size: 5.0, treeColor: "#ff85c0", theme: "grass" },
+  { pos: [36, -1.2, -34], size: 5.0, treeColor: "#7dd3fc", theme: "grass" },
+  { pos: [-37, -1.6, 38], size: 4.5, treeColor: "#fde047", theme: "grass" },
+  { pos: [37, -1.5, 38], size: 4.5, treeColor: "#c084fc", theme: "grass" },
 ];
 
 // Winding pastel stepping stones connecting all zones
 export const STEPPING_STONES: Vec2[] = [
-  // South Archway to Fountain
-  [0, 19.8], [0, 18.2], [0, 16.4], [0, 14.5], [0, 12.6], [0, 10.7], [0, 8.8], [0, 6.9],
+  // South Archway (z = 26.9) to Fountain
+  ...Array.from({ length: 11 }, (_, i): Vec2 => [0, 26.3 - i * 1.94]),
   // Fountain to Royal Carpet
   [0, 0.4], [0, -1.6], [0, -3.6], [0, -5.6],
-  // West to Melody's Garden & Ice Archway
+  // West to Melody's Garden & Ice Archway (x = -26.1)
   [-2.8, 3.6], [-4.8, 3.4], [-6.8, 3.1], [-8.8, 2.7], [-10.8, 2.3],
-  [-13.4, 2.1], [-15.6, 2.0], [-17.8, 2.0],
-  // East to Kuromi's Plaza & Jungle Archway
+  [-13.4, 2.1], [-15.6, 2.0], [-17.8, 2.0], [-20.0, 2.0], [-22.2, 2.0], [-24.4, 2.0],
+  // East to Kuromi's Plaza & Jungle Archway (x = 26.1)
   [2.8, 3.6], [4.8, 3.4], [6.8, 3.1], [8.8, 2.7], [10.8, 2.3],
-  [13.4, 2.1], [15.6, 2.0], [17.8, 2.0],
+  [13.4, 2.1], [15.6, 2.0], [17.8, 2.0], [20.0, 2.0], [22.2, 2.0], [24.4, 2.0],
 ];
 
 export const LILY_PAD_SPOTS: Vec3[] = [
@@ -241,27 +315,41 @@ export const LILY_PAD_SPOTS: Vec3[] = [
   [1.2, 0.04, 1.4],
 ];
 
+// Posts are 1.15 apart, so a row of n posts is (n - 1) × 1.15 long
 export const FENCE_SPOTS: FenceSpot[] = [
-  // South edge (z = 19.6): left & right segments closing SW/SE corners while opening x ∈ [-3.1, 3.1] for the Melody & Kuromi Archway & Pastel Ribbon Bridge
-  { pos: [-11.3, 0, 19.6], count: 15 },
-  { pos: [11.3, 0, 19.6], count: 15 },
-  // West edge (x = -19.4): split into NW & SW segments closing corners while opening z ∈ [-1.2, 5.5] for the Ice Archway & Crystal Ice Bridge
-  { pos: [-19.4, 0, -8.8], rotation: [0, Math.PI / 2, 0], count: 14 },
-  { pos: [-19.4, 0, 12.55], rotation: [0, Math.PI / 2, 0], count: 13 },
-  // East edge (x = +19.4): split into NE & SE segments closing corners while opening z ∈ [-1.2, 5.5] for the Jungle Archway & Dino Log Bridge
-  { pos: [19.4, 0, -8.8], rotation: [0, Math.PI / 2, 0], count: 14 },
-  { pos: [19.4, 0, 12.55], rotation: [0, Math.PI / 2, 0], count: 13 },
-  // North edge (z = -16.4): left & right segments closing NW/NE corners while leaving the Rainbow Arch & Royal Bridge open
-  { pos: [-11.3, 0, -16.4], count: 15 },
-  { pos: [11.3, 0, -16.4], count: 15 },
+  // South edge (z = 26.1): left & right segments closing SW/SE corners while opening x ∈ [-3.0, 3.0] for the Melody & Kuromi Archway & Pastel Ribbon Bridge
+  { pos: [-14.5, 0, 26.1], count: 21 },
+  { pos: [14.5, 0, 26.1], count: 21 },
+  // West edge (x = -25.9): split into NW & SW segments closing corners while opening z ∈ [-1.2, 5.5] for the Ice Archway & Crystal Ice Bridge
+  { pos: [-25.9, 0, -12.1], rotation: [0, Math.PI / 2, 0], count: 20 },
+  { pos: [-25.9, 0, 15.8], rotation: [0, Math.PI / 2, 0], count: 19 },
+  // East edge (x = +25.9): split into NE & SE segments closing corners while opening z ∈ [-1.2, 5.5] for the Jungle Archway & Dino Log Bridge
+  { pos: [25.9, 0, -12.1], rotation: [0, Math.PI / 2, 0], count: 20 },
+  { pos: [25.9, 0, 15.8], rotation: [0, Math.PI / 2, 0], count: 19 },
+  // North edge (z = -22.9): left & right segments closing NW/NE corners while leaving the Rainbow Arch & Royal Bridge open
+  { pos: [-14.5, 0, -22.9], count: 21 },
+  { pos: [14.5, 0, -22.9], count: 21 },
 ];
 
 export const LAMP_SPOTS: Vec3[] = [
-  // Main island royal avenue
+  // Main island royal avenue, on along the carpet to the Rainbow Arch
   [-3.0, 0, -6.5],
   [3.0, 0, -6.5],
   [-3.0, 0, -1.2],
   [3.0, 0, -1.2],
+  [-3.0, 0, -13.0],
+  [3.0, 0, -13.0],
+  [-3.0, 0, -19.0],
+  [3.0, 0, -19.0],
+  // South path to the Melody & Kuromi Archway, and the west & east paths by the Ice & Jungle Archways
+  [-2.4, 0, 18.4],
+  [2.4, 0, 18.4],
+  [-2.4, 0, 23.6],
+  [2.4, 0, 23.6],
+  [-21.6, 0, -0.5],
+  [-21.6, 0, 4.5],
+  [21.6, 0, -0.5],
+  [21.6, 0, 4.5],
   // Lower Royal Castle Courtyard lamps
   [-3.6, 0, -29.5],
   [3.6, 0, -29.5],
@@ -281,6 +369,10 @@ export const LOLLIPOP_SPOTS: LollipopSpot[] = [
   { pos: [-10.2, 0, 13.8], color: "#7dd3fc", scale: 1.1 },
   { pos: [-9.2, 0, 10.2], color: "#c084fc", scale: 1.15 },
   { pos: [-13.0, 0, 13.8], color: "#fde047", scale: 1.0 },
+  // Candy trail on toward the Bunny Meadow
+  { pos: [-8.6, 0, 20.6], color: "#ff85c0", scale: 1.1 },
+  { pos: [-11.4, 0, 23.4], color: "#c084fc", scale: 1.2 },
+  { pos: [-6.2, 0, 24.0], color: "#7dd3fc", scale: 0.95 },
 ];
 
 export const CRYSTAL_SPOTS: Vec3[] = [
@@ -295,6 +387,8 @@ export const GIFT_SPOTS: GiftSpot[] = [
   { pos: [3.6, 0, -10.8], scale: 1.2, boxColor: "#c084fc", ribbonColor: "#ff85c0" },
   { pos: [12.8, 0, 0.2], scale: 1.05, boxColor: "#7dd3fc", ribbonColor: "#fde047" },
   { pos: [12.4, 0, -2.0], scale: 0.95, boxColor: "#ff85c0", ribbonColor: "#ffffff" },
+  // Balloon Garden gifts (each has balloons tied on)
+  ...GARDEN_BALLOON_GIFTS,
   // Lower Royal Castle Courtyard gifts
   { pos: [-8.5, 0, -30.5], scale: 1.15, boxColor: "#ff85c0", ribbonColor: "#fde047" },
   { pos: [8.5, 0, -30.5], scale: 1.15, boxColor: "#7dd3fc", ribbonColor: "#ff85c0" },
@@ -323,8 +417,9 @@ export const HEART_TRAIL: Vec3[] = [
   [0, 0.72, 13.5], [0, 0.72, 11.0], [0, 0.72, 8.5],
   [0, 0.72, -1.0], [0, 0.72, -3.6], [0, 0.72, -6.2],
   [0, 0.72, -11.5], [0, 0.72, -14.2],
-  // Royal Bridge sparkling heart trail
-  [0, 0.72, -18.5], [0, 0.72, -21.0], [0, 0.72, -23.5],
+  // On along the carpet to the Rainbow Arch, then the Royal Bridge sparkling heart trail
+  [0, 0.72, -17.0], [0, 0.72, -20.0],
+  ...[1 / 6, 3 / 6, 5 / 6].map((f): Vec3 => [0, 0.72, bridgeAlong("castle", f)]),
   // Lower Royal Castle Courtyard heart trail
   [0, 0.72, -28.0], [0, 0.72, -31.5],
   [-5.5, 0.72, -33.0], [5.5, 0.72, -33.0],
@@ -365,8 +460,21 @@ export const HEART_TRAIL: Vec3[] = [
   // Outer scenic loops
   [-13.5, 0.72, 6.2], [13.5, 0.72, 6.2],
   [-3.2, 0.72, 14.5], [3.2, 0.72, 14.5],
-  // Crystal Ice Bridge sparkling heart trail
-  [-21.2, 0.72, 2.0], [-23.75, 0.72, 2.0], [-26.3, 0.72, 2.0],
+  // Big garden ring: round the Balloon Garden
+  ...[90, 210, 330].map((deg) => around(GARDEN_BALLOON_POS, 3.2, deg, 0.72)),
+  // Floating over three of the bouncy mushrooms round the Fairy Mushroom House
+  ...[60, 180, 300].map((deg) => around(GARDEN_MUSHROOM_HOUSE_POS, 3.5, deg, 2.6)),
+  // Bunny Meadow: in the carrot patch, by the burrow & by the candy trail
+  [-17.5, 0.72, 20.0], [-19.8, 0.72, 23.6], [-12.8, 0.72, 20.4],
+  // Playground: in front of the swings, at the foot of the slide & behind the swings
+  [16.5, 0.72, 19.6], [22.0, 0.72, 19.9], [19.8, 0.72, 24.3],
+  // Rainbow Hopscotch squares
+  [6.15, 0.72, 22.0], [9.95, 0.72, 22.0],
+  // North lawn either side of the carpet & the south path
+  [-8.0, 0.72, -16.5], [8.0, 0.72, -16.5], [0, 0.72, 17.5],
+  // West path to the Ice Archway, then the Crystal Ice Bridge sparkling heart trail
+  [-20.5, 0.72, 2.0], [-23.5, 0.72, 2.0],
+  ...[1 / 6, 3 / 6, 5 / 6].map((f): Vec3 => [bridgeAlong("frozen", f), 0.72, 2.0]),
   // Frozen Land avenue toward Ice Palace Gazebo, then on past it to the frozen waterfall & ice cave
   [-31.5, 0.72, 2.0], [-36.5, 0.72, 2.0], [-41.5, 0.72, 2.0],
   [-53.4, 0.72, 2.0], [-57.2, 0.72, 2.0],
@@ -392,8 +500,9 @@ export const HEART_TRAIL: Vec3[] = [
   [-54.6, 0.72, -13.4],
   // Quiet corners: north meadow behind the slide & south-east by the snowman
   [-51.0, 0.72, -13.6], [-31.8, 0.72, 19.6], [-30.8, 0.72, 7.8],
-  // Dino Log Bridge sparkling heart trail
-  [21.2, 0.72, 2.0], [23.75, 0.72, 2.0], [26.3, 0.72, 2.0],
+  // East path to the Jungle Archway, then the Dino Log Bridge sparkling heart trail
+  [20.5, 0.72, 2.0], [23.5, 0.72, 2.0],
+  ...[1 / 6, 3 / 6, 5 / 6].map((f): Vec3 => [bridgeAlong("dino", f), 0.72, 2.0]),
   // Dinosaur Land jungle avenue toward the 9th Star
   [31.5, 0.72, 2.0], [36.5, 0.72, 2.0], [41.5, 0.72, 2.0],
   // Jungle Oasis Lagoon ring
@@ -415,8 +524,9 @@ export const HEART_TRAIL: Vec3[] = [
   [55.6, 0.72, 19.6], [58.4, 0.72, 15.8], [62.4, 0.72, 20.6],
   // Fern Grove (south-west)
   [33.0, 0.72, 16.4], [35.4, 0.72, 20.2], [32.0, 0.72, 23.0], [38.6, 0.72, 19.6],
-  // Pastel Ribbon Bridge sparkling heart trail
-  [0, 0.72, 22.2], [0, 0.72, 24.75], [0, 0.72, 27.3],
+  // South path to the archway, then the Pastel Ribbon Bridge sparkling heart trail
+  [0, 0.72, 20.5], [0, 0.72, 23.5],
+  ...[1 / 6, 3 / 6, 5 / 6].map((f): Vec3 => [0, 0.72, bridgeAlong("melody", f)]),
   // My Melody & Kuromi Land central friendship promenade
   [0, 0.72, 31.5], [0, 0.72, 35.5], [0, 0.72, 39.5], [0, 0.72, 43.2],
   // My Melody's Strawberry-Pink Wing (West)
@@ -454,6 +564,8 @@ export const BOUNCE_MUSHROOMS: Vec3[] = [
   [6.8, 0, -2.5],
   [-13.2, 0, 7.8],
   [13.2, 0, 7.5],
+  // Ring round the Fairy Mushroom House
+  ...GARDEN_MUSHROOM_RING,
 ];
 
 export const TREE_SPOTS: TreeSpot[] = [
@@ -469,6 +581,24 @@ export const TREE_SPOTS: TreeSpot[] = [
   { pos: [9.2, 0, -12.0], color: "#fbcfe8", scale: 1.15 },
   { pos: [-6.0, 0, 15.8], color: "#ff85c0", scale: 1.1 },
   { pos: [6.0, 0, 15.8], color: "#7dd3fc", scale: 1.1 },
+  // Big garden ring: along the west & east fences (clear of the paths to the Ice & Jungle Archways)
+  { pos: [-22.8, 0, -9.0], color: "#c084fc", scale: 1.3 },
+  { pos: [-22.8, 0, -4.4], color: "#fde047", scale: 1.15 },
+  { pos: [-22.8, 0, 8.6], color: "#ff85c0", scale: 1.2 },
+  { pos: [-22.8, 0, 13.4], color: "#7dd3fc", scale: 1.3 },
+  { pos: [22.8, 0, -9.0], color: "#ff85c0", scale: 1.3 },
+  { pos: [22.8, 0, -4.4], color: "#a7f3d0", scale: 1.15 },
+  { pos: [22.8, 0, 8.6], color: "#fde047", scale: 1.2 },
+  // North lawn and the corners
+  { pos: [-10.5, 0, -19.6], color: "#7dd3fc", scale: 1.2 },
+  { pos: [10.5, 0, -19.6], color: "#ff85c0", scale: 1.2 },
+  { pos: [-23.4, 0, -20.4], color: "#fbcfe8", scale: 1.3 },
+  { pos: [23.4, 0, -20.4], color: "#c084fc", scale: 1.3 },
+  // South lawn and the corners
+  { pos: [-5.2, 0, 21.4], color: "#a7f3d0", scale: 1.1 },
+  { pos: [12.6, 0, 24.2], color: "#fbcfe8", scale: 1.15 },
+  { pos: [-23.8, 0, 24.2], color: "#c084fc", scale: 1.2 },
+  { pos: [23.8, 0, 24.2], color: "#7dd3fc", scale: 1.2 },
 ];
 
 export const FLOWER_SPOTS: FlowerSpot[] = [
@@ -483,6 +613,24 @@ export const FLOWER_SPOTS: FlowerSpot[] = [
   { pos: [-5.5, 0, -9.8], color: "#ff85c0" },
   { pos: [5.5, 0, -9.8], color: "#c084fc" },
   { pos: [-14.8, 0, 10.5], color: "#fde047" },
+  // Flower beds along the carpet to the Rainbow Arch
+  { pos: [-5.0, 0, -15.0], color: "#ff6eb4" },
+  { pos: [5.0, 0, -15.0], color: "#fde047" },
+  { pos: [-6.2, 0, -17.8], color: "#c084fc" },
+  { pos: [6.2, 0, -17.8], color: "#7dd3fc" },
+  { pos: [-5.0, 0, -20.6], color: "#fde047" },
+  { pos: [5.0, 0, -20.6], color: "#ff85c0" },
+  { pos: [-14.0, 0, -20.8], color: "#7dd3fc" },
+  { pos: [14.0, 0, -20.8], color: "#ff6eb4" },
+  // Round the Balloon Garden & along the outer ring
+  { pos: [-21.4, 0, -13.2], color: "#ff85c0" },
+  { pos: [-13.6, 0, -13.0], color: "#fde047" },
+  { pos: [-22.0, 0, 17.6], color: "#ff6eb4" },
+  { pos: [-9.6, 0, 18.2], color: "#c084fc" },
+  { pos: [12.0, 0, 19.6], color: "#fde047" },
+  { pos: [21.4, 0, -1.8], color: "#c084fc" },
+  { pos: [-21.4, 0, 6.0], color: "#7dd3fc" },
+  { pos: [20.6, 0, 10.6], color: "#ff6eb4" },
   // Lower Royal Castle Courtyard flower planters
   { pos: [-10.2, 0, -28.0], color: "#ff6eb4" },
   { pos: [10.2, 0, -28.0], color: "#c084fc" },
@@ -501,6 +649,8 @@ export const BUTTERFLY_SPOTS: ButterflySpot[] = [
   { center: [-11.5, 2.0, 2.2], color: "#ff85c0", speed: 1.1 },
   { center: [11.5, 2.2, 11.4], color: "#7dd3fc", speed: 0.95 },
   { center: [0, 2.8, 3.6], color: "#fde047", speed: 1.25 },
+  { center: [-17.5, 3.0, -16.0], color: "#c084fc", speed: 1.0 },
+  { center: [-17.5, 1.8, 20.0], color: "#fde047", speed: 1.15 },
   { center: [0, 2.5, -33.0], color: "#f472b6", speed: 1.05 },
   { center: [0, 6.4, -51.0], color: "#fde047", speed: 1.15 },
   { center: [-15.5, 2.2, -33.5], color: "#ff85c0", speed: 0.9 },
@@ -511,8 +661,10 @@ export const BUTTERFLY_SPOTS: ButterflySpot[] = [
 ];
 
 export const CLOUD_SPOTS: CloudSpot[] = [
-  { pos: [-14, 7.5, -16], scale: 2.3, tint: "#ffffff" },
-  { pos: [14, 7.2, -16], scale: 2.4, tint: "#fff0f7" },
+  { pos: [-19, 7.6, -20.5], scale: 2.4, tint: "#ffffff" },
+  { pos: [19, 7.3, -20.5], scale: 2.5, tint: "#fff0f7" },
+  { pos: [-21, 8.2, 21], scale: 2.4, tint: "#f3e8ff" },
+  { pos: [21, 8.0, 21.5], scale: 2.3, tint: "#ffffff" },
   { pos: [-28, 9.0, -36], scale: 2.5, tint: "#fff0f7" },
   { pos: [28, 8.8, -36], scale: 2.5, tint: "#f3e8ff" },
   { pos: [-29, 11.2, -60], scale: 2.6, tint: "#ffffff" },
@@ -912,6 +1064,8 @@ export const DINO_SKELETON_CAPSULE: CapsuleObstacle = {
 };
 
 export const CAPSULE_OBSTACLES: CapsuleObstacle[] = [
+  // Garden playground: swing set & slide
+  ...GARDEN_SPOT_CAPSULES,
   ...FROZEN_LOG_CAPSULES,
   FROZEN_MARSHMALLOW_CAPSULE,
   DINO_TRICERATOPS_CAPSULE,
@@ -1035,6 +1189,8 @@ export const MELODY_GIFT_SPOTS: GiftSpot[] = [
 export const CIRCLE_OBSTACLES: CircleObstacle[] = [
   // Central Wishing Fountain
   { x: 0, z: 3.6, r: 1.72 },
+  // Garden spots: Balloon Garden, Fairy Mushroom House, bunny burrow & bunnies
+  ...GARDEN_SPOT_OBSTACLES,
   // Castle Platform towers & Royal Throne Gazebo
   ...CASTLE_STRUCTURAL_OBSTACLES,
   // All Pastel Trees (trunk + low canopy clearance)

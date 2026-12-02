@@ -46,6 +46,12 @@ import {
   FROZEN_SNOW_DEN_POS,
   FROZEN_SNOWMAN_POS,
   FROZEN_WATERFALL_POOL_POS,
+  GARDEN_BALLOON_POS,
+  GARDEN_CARROT_PATCH_POS,
+  GARDEN_HOPSCOTCH_POS,
+  GARDEN_MUSHROOM_HOUSE_POS,
+  GARDEN_SLIDE_POS,
+  GARDEN_SWING_POS,
   HEART_TRAIL,
   KUROMI_HOST_POS,
   KUROMI_MOON_SWING_POS,
@@ -65,7 +71,7 @@ import {
   STAR_SPOTS,
 } from "./worldData";
 import { playerWorldPos } from "./playerTracker";
-import { stretchAt, toWorld, warpToLayout, warpToWorld } from "./worldSpace";
+import { stepDrawn, toWorld, warpToLayout, warpToWorld } from "./worldSpace";
 import { SLIDE_RIDE_DURATION, slideRidePose } from "./frozenSlideRide";
 import { WHEEL_RIDE_DURATION, wheelGondolaToBoard, wheelRidePose } from "./melodyWheelRide";
 
@@ -110,8 +116,7 @@ export function CastleWorldScene({
   const keysRef = useRef<Record<string, boolean>>({});
   const lastBounceRef = useRef(0);
   const lastFriendMsgRef = useRef<Record<string, number>>({});
-  const activeGreetingZoneRef = useRef<string | null>(null);
-  const inFrozenLandRef = useRef(false);
+  const activeGreetingZoneRef = useRef<string | null>(null);  const inFrozenLandRef = useRef(false);
   const inDinoLandRef = useRef(false);
   const inMelodyLandRef = useRef(false);
   const inCastleRef = useRef(false);
@@ -196,8 +201,9 @@ export function CastleWorldScene({
       (Math.hypot(pos.x - FROZEN_SKATING_POND_POS[0], pos.z - FROZEN_SKATING_POND_POS[2]) < FROZEN_SKATING_POND_R ||
         Math.hypot(pos.x - KUROMI_RINK_POS[0], pos.z - KUROMI_RINK_POS[2]) < KUROMI_RINK_R);
     const speed = 6.8 * (onIce ? FROZEN_SKATE_SPEED : 1);
-    // Bridges are drawn longer than they are in layout: shorter layout steps there keep her speed
-    const [stretchX, stretchZ] = stretchAt(pos.x, pos.z);
+    // Bridges are drawn much longer than they are in layout: steps are measured where she is drawn
+    // (stepDrawn), so she keeps the same speed on screen everywhere
+    const [fromX, fromZ] = warpToWorld(pos.x, pos.z);
     let moved = false;
     // Distance the tap-to-move steering asked for this frame (frame-rate independent blocked check)
     let expectedMove = 0;
@@ -259,9 +265,10 @@ export function CastleWorldScene({
       const rightZ = Math.sin(cy);
       const ix = kx / len;
       const iz = -kz / len;
-      const vx = ((fwdX * iz + rightX * ix) * speed * dt) / stretchX;
-      const vz = ((fwdZ * iz + rightZ * ix) * speed * dt) / stretchZ;
-      const clamped = clampToWalkableZones(pos.x + vx, pos.z + vz);
+      const vx = (fwdX * iz + rightX * ix) * speed * dt;
+      const vz = (fwdZ * iz + rightZ * ix) * speed * dt;
+      const [nx, nz] = stepDrawn(pos.x, pos.z, vx, vz);
+      const clamped = clampToWalkableZones(nx, nz);
       pos.x = clamped.x;
       pos.z = clamped.z;
       const desiredYaw = Math.atan2(vx, vz);
@@ -271,21 +278,22 @@ export function CastleWorldScene({
       playerYawRef.current += diff * Math.min(1, dt * 10);
       moved = true;
     } else if (targetPosRef.current) {
-      const distToFinal = Math.hypot(
-        targetPosRef.current.x - pos.x,
-        targetPosRef.current.z - pos.z
-      );
+      // Distances on screen (a layout metre on a bridge is drawn 18 m long)
+      const [finalX, finalZ] = warpToWorld(targetPosRef.current.x, targetPosRef.current.z);
+      const distToFinal = Math.hypot(finalX - fromX, finalZ - fromZ);
       if (distToFinal > 0.22) {
         const steer = getCrossZoneSteeringTarget(pos, targetPosRef.current);
-        const dx = steer.x - pos.x;
-        const dz = steer.z - pos.z;
+        const [steerX, steerZ] = warpToWorld(steer.x, steer.z);
+        const dx = steerX - fromX;
+        const dz = steerZ - fromZ;
         const dist = Math.hypot(dx, dz);
         if (dist > 0.01) {
-          const stretch = Math.hypot((dx / dist) * stretchX, (dz / dist) * stretchZ);
-          const step = Math.min(dist, (speed * dt) / stretch);
-          expectedMove = step;
+          const step = Math.min(dist, speed * dt);
+          const [nx, nz] = stepDrawn(pos.x, pos.z, (dx / dist) * step, (dz / dist) * step);
+          // The same step in layout, where the blocked check below also measures
+          expectedMove = Math.hypot(nx - pos.x, nz - pos.z);
           // Slide around circular obstacles (fountain, towers, trees…) instead of pushing into them
-          const slid = slideStepAroundCircles(pos, (dx / dist) * step, (dz / dist) * step);
+          const slid = slideStepAroundCircles(pos, nx - pos.x, nz - pos.z);
           pos.x += slid.dx;
           pos.z += slid.dz;
           const desiredYaw = Math.atan2(dx, dz);
@@ -403,17 +411,18 @@ export function CastleWorldScene({
 
     const fDist = Math.hypot(pos.x - 0, pos.z - 3.6);
 
-    STAR_SPOTS.forEach(([sx, , sz], idx) => {
-      if (!collectedStars[idx] && Math.hypot(pos.x - sx, pos.z - sz) < 1.35) {
+    // Pickups are measured where they are drawn (on a bridge a layout metre is drawn 18 m long)
+    STAR_DRAW_POS.forEach(([sx, , sz], idx) => {
+      if (!collectedStars[idx] && Math.hypot(drawX - sx, drawZ - sz) < 1.35) {
         onCollectStar(idx);
       }
     });
 
-    HEART_TRAIL.forEach(([hx, hy, hz], idx) => {
+    HEART_DRAW_POS.forEach(([hx, hy, hz], idx) => {
       // While riding the slide, only hearts at her height count (the spiral passes over the same spot twice)
       if (
         !collectedHearts[idx] &&
-        Math.hypot(pos.x - hx, pos.z - hz) < 1.15 &&
+        Math.hypot(drawX - hx, drawZ - hz) < 1.15 &&
         (!riding || Math.abs(pos.y + 0.72 - hy) < 1.3)
       ) {
         onCollectHeart(idx);
@@ -457,7 +466,7 @@ export function CastleWorldScene({
     if (pos.x < -28.5 && !inFrozenLandRef.current) {
       inFrozenLandRef.current = true;
       triggerOnEnter("frozen", t.castleWorld.frozenLandMsg);
-    } else if (pos.x > -24.0) {
+    } else if (pos.x > -24.5) {
       inFrozenLandRef.current = false;
     }
 
@@ -465,7 +474,7 @@ export function CastleWorldScene({
     if (pos.x > 28.5 && !inDinoLandRef.current) {
       inDinoLandRef.current = true;
       triggerOnEnter("dino", t.castleWorld.dinoLandMsg);
-    } else if (pos.x < 24.0) {
+    } else if (pos.x < 24.5) {
       inDinoLandRef.current = false;
     }
 
@@ -473,7 +482,7 @@ export function CastleWorldScene({
     if (pos.z < -26.0 && !inCastleRef.current) {
       inCastleRef.current = true;
       triggerOnEnter("castle", t.castleWorld.castleGateMsg);
-    } else if (pos.z > -22.0) {
+    } else if (pos.z > -21.5) {
       inCastleRef.current = false;
     }
 
@@ -481,7 +490,7 @@ export function CastleWorldScene({
     if (pos.z > 29.5 && !inMelodyLandRef.current) {
       inMelodyLandRef.current = true;
       triggerOnEnter("melodyLand", t.castleWorld.melodyLandMsg);
-    } else if (pos.z < 25.0) {
+    } else if (pos.z < 24.5) {
       inMelodyLandRef.current = false;
     }
 
@@ -543,6 +552,16 @@ export function CastleWorldScene({
       triggerOnEnter("crown", t.castleWorld.castleCrownMsg);
     } else if (nearXZ(CASTLE_ROSE_GARDEN_POS, 2.4)) {
       triggerOnEnter("roses", t.castleWorld.castleRoseGardenMsg);
+    } else if (nearXZ(GARDEN_BALLOON_POS, 3.6)) {
+      triggerOnEnter("balloons", t.castleWorld.gardenBalloonMsg);
+    } else if (nearXZ(GARDEN_MUSHROOM_HOUSE_POS, 5.4)) {
+      triggerOnEnter("mushroomHouse", t.castleWorld.gardenMushroomMsg);
+    } else if (nearXZ(GARDEN_CARROT_PATCH_POS, 4.6)) {
+      triggerOnEnter("bunnyMeadow", t.castleWorld.gardenBunnyMsg);
+    } else if (nearXZ(GARDEN_SWING_POS, 3.6) || nearXZ(GARDEN_SLIDE_POS, 3.0)) {
+      triggerOnEnter("playground", t.castleWorld.gardenPlaygroundMsg);
+    } else if (Math.abs(pos.x - GARDEN_HOPSCOTCH_POS[0]) < 3.2 && Math.abs(pos.z - GARDEN_HOPSCOTCH_POS[2]) < 1.3) {
+      triggerOnEnter("hopscotch", t.castleWorld.gardenHopscotchMsg);
     } else if (fDist < 2.6) {
       triggerOnEnter("fountain", t.castleWorld.fountainMsg);
     } else if (
@@ -628,7 +647,8 @@ export function CastleWorldScene({
         <UnicornPlayer3D celebrating={won} />
       </group>
 
-      <Sparkles count={95} scale={[36, 7, 34]} size={4.8} speed={0.4} color="#fef08a" />
+      {/* Over the whole garden island (53 × 51) */}
+      <Sparkles count={150} position={[0, 0, 2]} scale={[52, 7, 50]} size={4.8} speed={0.4} color="#fef08a" />
       <Sparkles
         count={80}
         position={CASTLE_SPARKLES_POS}

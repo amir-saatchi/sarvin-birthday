@@ -124,8 +124,8 @@ export function IceArchway3D({
   );
 }
 
-// Walkable Crystal Ice Bridge from the garden edge (x = -20) out to the moved Frozen Land (z = 2.0, width 5.4; see worldSpace.ts)
-// Butt-jointed with zero overlap and zero Z-fighting against Green Land (x = -20.0) and Frozen Land (x = -27.5)
+// Walkable Crystal Ice Bridge from the garden edge (x = -26.5) out to the moved Frozen Land (z = 2.0, width 5.4; see worldSpace.ts)
+// Butt-jointed with zero overlap and zero Z-fighting against Green Land (x = -26.5) and Frozen Land (drawn at x = -44.5)
 export function CrystalIceBridge3D({
   onGroundClick,
 }: {
@@ -135,7 +135,7 @@ export function CrystalIceBridge3D({
 
   return (
     <group>
-      {/* Clickable icy turquoise marble bridge deck (garden edge x = -20 out to the land, top at y = 0) */}
+      {/* Clickable icy turquoise marble bridge deck (garden edge x = -26.5 out to the land, top at y = 0) */}
       <mesh position={[mid, -0.18, 2.0]} onPointerDown={onGroundClick} receiveShadow>
         <boxGeometry args={[len, 0.36, 5.4]} />
         <meshPhysicalMaterial color="#e0f7ff" roughness={0.22} clearcoat={0.65} />

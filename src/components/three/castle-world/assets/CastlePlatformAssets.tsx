@@ -405,7 +405,7 @@ export function RoyalCastleRamp3D({
   );
 }
 
-// Walkable Royal Bridge from the Main Grass Island (z = -17) out to the moved Royal Castle Platform (see worldSpace.ts)
+// Walkable Royal Bridge from the Main Grass Island (z = -23.5) out to the moved Royal Castle Platform (see worldSpace.ts)
 export function RoyalBridge3D({
   onGroundClick,
 }: {
@@ -415,7 +415,7 @@ export function RoyalBridge3D({
 
   return (
     <group>
-      {/* Clickable pastel marble bridge deck — runs from the grass (z = -17.0) out to the castle */}
+      {/* Clickable pastel marble bridge deck — runs from the grass (z = -23.5) out to the castle */}
       <mesh position={[0, -0.18, mid]} onPointerDown={onGroundClick} receiveShadow>
         <boxGeometry args={[5.4, 0.36, len]} />
         <meshPhysicalMaterial color="#fff1f7" roughness={0.28} clearcoat={0.35} />

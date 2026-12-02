@@ -467,10 +467,11 @@ export class CastleMusic {
 /** Which land's arrangement to play for a player position (bridges switch halfway across). */
 export function castleZoneAt(x: number, z: number): CastleZone {
   if (Math.abs(x) > 1e5) return "garden"; // player position not known yet
-  // Castle first: the grand castle (z < -20.7) is nearly as wide as the gaps to Frozen/Dino Land
-  if (z < -20.7) return "castle";
-  if (x < -23.5) return "frozen";
-  if (x > 23.5) return "dino";
-  if (z > 24) return "sweet";
+  // Layout coordinates; each bridge is a 1 m layout strip (drawn 18 m), and the music changes halfway across.
+  // Castle first: the grand castle (z < -24.0) is nearly as wide as the gaps to Frozen/Dino Land
+  if (z < -24.0) return "castle";
+  if (x < -27.0) return "frozen";
+  if (x > 27.0) return "dino";
+  if (z > 28.0) return "sweet";
   return "garden";
 }

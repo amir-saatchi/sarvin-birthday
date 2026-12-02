@@ -38,6 +38,12 @@ import {
   RoyalBridge3D,
   RoyalCastlePlatform3D,
   WishingFountain3D,
+  BalloonGarden3D,
+  FairyMushroomHouse3D,
+  BunnyMeadow3D,
+  SwingSet3D,
+  Slide3D,
+  RainbowHopscotch3D,
 } from "./assets";
 import {
   BOUNCE_MUSHROOMS,
@@ -47,6 +53,17 @@ import {
   CRYSTAL_SPOTS,
   FENCE_SPOTS,
   FLOWER_SPOTS,
+  GARDEN_BALLOON_GIFTS,
+  GARDEN_BALLOON_POS,
+  GARDEN_BUNNY_SPOTS,
+  GARDEN_BURROW_POS,
+  GARDEN_CARROT_PATCH_POS,
+  GARDEN_CARROT_PATCH_SIZE,
+  GARDEN_HOPSCOTCH_POS,
+  GARDEN_MUSHROOM_HOUSE_POS,
+  GARDEN_SLIDE_POS,
+  GARDEN_SWING_HALF_W,
+  GARDEN_SWING_POS,
   GIFT_SPOTS,
   LAMP_SPOTS,
   LILY_PAD_SPOTS,
@@ -61,10 +78,17 @@ import {
 const GARDEN_TUFT_CLEAR = [
   ...CIRCLE_OBSTACLES.map((o) => ({ x: o.x, z: o.z, r: o.r + 0.3 })),
   ...STEPPING_STONES.map(([x, z]) => ({ x, z, r: 1.0 })),
-  ...Array.from({ length: 11 }, (_, i) => ({ x: 0, z: -6 - i * 1.1, r: 1.7 })),
+  ...Array.from({ length: 17 }, (_, i) => ({ x: 0, z: -6 - i * 1.1, r: 1.7 })),
   { x: 11.6, z: 11.4, r: 3.9 },
   { x: -11.5, z: 11.6, r: 3.7 },
+  // New garden spots: carrot bed, playground and hopscotch
+  { x: GARDEN_CARROT_PATCH_POS[0], z: GARDEN_CARROT_PATCH_POS[2], r: 2.7 },
+  ...[-2.2, 0, 2.2].map((dx) => ({ x: GARDEN_SWING_POS[0] + dx, z: GARDEN_SWING_POS[2], r: 1.4 })),
+  ...[-1.8, 0.4, 2.4].map((dz) => ({ x: GARDEN_SLIDE_POS[0], z: GARDEN_SLIDE_POS[2] + dz, r: 1.1 })),
+  ...[-2.4, -0.5, 1.4, 3.1].map((dx) => ({ x: GARDEN_HOPSCOTCH_POS[0] + dx, z: GARDEN_HOPSCOTCH_POS[2], r: 0.95 })),
 ];
+// The mushroom house's door looks toward the fountain
+const MUSHROOM_HOUSE_FACING = Math.atan2(-GARDEN_MUSHROOM_HOUSE_POS[0], 3.6 - GARDEN_MUSHROOM_HOUSE_POS[2]);
 
 // Lands are drawn moved out from the garden (worldSpace.ts). Things outside the <Land> groups are placed
 // where they are drawn: the sky islands move with their land, the rest goes through toWorld.
@@ -124,16 +148,16 @@ function CastleWorldTerrainImpl({
 }) {
   return (
     <StaticMerge>
-      {/* HUGE Chunky Layered Super-Mario-3D-World Grass Island (40×38!) */}
+      {/* HUGE Chunky Layered Super-Mario-3D-World Grass Island (53×51, GARDEN_DECK in worldData.ts) */}
       <group>
-        <GrassDeck3D position={[0, -0.25, 2.0]} size={[40, 0.5, 38]} color="#4ade80" onPointerDown={onGroundClick} />
-        <GrassTufts3D minX={-19.4} maxX={19.4} minZ={-16.6} maxZ={20.4} count={700} keepClear={GARDEN_TUFT_CLEAR} seed={11} />
+        <GrassDeck3D position={[0, -0.25, 2.0]} size={[53, 0.5, 51]} color="#4ade80" onPointerDown={onGroundClick} />
+        <GrassTufts3D minX={-25.9} maxX={25.9} minZ={-23.1} maxZ={26.9} count={1250} keepClear={GARDEN_TUFT_CLEAR} seed={11} />
         <mesh position={[0, -1.6, 2.0]}>
-          <boxGeometry args={[39.4, 2.2, 37.4]} />
+          <boxGeometry args={[52.4, 2.2, 50.4]} />
           <meshStandardMaterial color="#d97706" roughness={0.85} />
         </mesh>
         <mesh position={[0, -3.1, 2.0]}>
-          <boxGeometry args={[38.4, 0.9, 36.4]} />
+          <boxGeometry args={[51.4, 0.9, 49.4]} />
           <meshStandardMaterial color="#b45309" roughness={0.9} />
         </mesh>
 
@@ -197,13 +221,13 @@ function CastleWorldTerrainImpl({
           </group>
         ))}
 
-        {/* Royal Pink Carpet leading up through the Rainbow Arch to the bridge edge (z = -17.0) */}
-        <mesh position={[0, 0.026, -11.45]} onPointerDown={onGroundClick}>
-          <boxGeometry args={[2.6, 0.014, 11.1]} />
+        {/* Royal Pink Carpet leading up through the Rainbow Arch to the bridge edge (z = -23.5) */}
+        <mesh position={[0, 0.026, -14.7]} onPointerDown={onGroundClick}>
+          <boxGeometry args={[2.6, 0.014, 17.6]} />
           <meshStandardMaterial color="#ff6eb4" roughness={0.5} />
         </mesh>
-        <mesh position={[0, 0.02, -11.45]}>
-          <boxGeometry args={[2.95, 0.01, 11.1]} />
+        <mesh position={[0, 0.02, -14.7]}>
+          <boxGeometry args={[2.95, 0.01, 17.6]} />
           <meshStandardMaterial color="#fde047" roughness={0.4} />
         </mesh>
 
@@ -258,6 +282,20 @@ function CastleWorldTerrainImpl({
         </mesh>
       </group>
 
+      {/* Outer-ring garden spots: Balloon Garden (NW), Fairy Mushroom House (NE), Bunny Meadow (SW),
+          Playground (SE) and Rainbow Hopscotch by the south path */}
+      <BalloonGarden3D position={GARDEN_BALLOON_POS} gifts={GARDEN_BALLOON_GIFTS} />
+      <FairyMushroomHouse3D position={GARDEN_MUSHROOM_HOUSE_POS} facing={MUSHROOM_HOUSE_FACING} />
+      <BunnyMeadow3D
+        patch={GARDEN_CARROT_PATCH_POS}
+        size={GARDEN_CARROT_PATCH_SIZE}
+        burrow={GARDEN_BURROW_POS}
+        bunnies={GARDEN_BUNNY_SPOTS}
+      />
+      <SwingSet3D position={GARDEN_SWING_POS} halfW={GARDEN_SWING_HALF_W} />
+      <Slide3D position={GARDEN_SLIDE_POS} />
+      <RainbowHopscotch3D position={GARDEN_HOPSCOTCH_POS} />
+
       {/* Perimeter Pastel Fences */}
       {FENCE_SPOTS.map((fence, i) => (
         <FenceRow3D
@@ -269,7 +307,7 @@ function CastleWorldTerrainImpl({
       ))}
 
       {/* Giant Rainbow Arch framing the entrance to the Royal Bridge */}
-      <RainbowArch3D position={[0, 0, -16.6]} scale={1.85} />
+      <RainbowArch3D position={[0, 0, -23.1]} scale={1.85} />
 
       {/* Walkable Royal Bridge & Floating Royal Castle Platform */}
       <RoyalBridge3D onGroundClick={onGroundClick} />
@@ -278,21 +316,21 @@ function CastleWorldTerrainImpl({
       </Land>
 
       {/* West Frozen Land Gateway: Ice Archway, Crystal Ice Bridge & Floating Frozen Land */}
-      <IceArchway3D position={[-19.6, 0, 2.0]} rotation={[0, Math.PI / 2, 0]} />
+      <IceArchway3D position={[-26.1, 0, 2.0]} rotation={[0, Math.PI / 2, 0]} />
       <CrystalIceBridge3D onGroundClick={onGroundClick} />
       <Land id="frozen">
         <FrozenLandPlatform3D onGroundClick={onGroundClick} />
       </Land>
 
       {/* East Dinosaur Land Gateway: Jungle Archway, Dino Log Bridge & Floating Dinosaur Land */}
-      <JungleArchway3D position={[19.6, 0, 2.0]} rotation={[0, Math.PI / 2, 0]} />
+      <JungleArchway3D position={[26.1, 0, 2.0]} rotation={[0, Math.PI / 2, 0]} />
       <DinoLogBridge3D onGroundClick={onGroundClick} />
       <Land id="dino">
         <DinoLandPlatform3D onGroundClick={onGroundClick} />
       </Land>
 
       {/* South My Melody & Kuromi Land Gateway: Dual-Theme Ribbon Archway, Pastel Ribbon Bridge & Floating Island */}
-      <MelodyKuromiArchway3D position={[0, 0, 20.4]} />
+      <MelodyKuromiArchway3D position={[0, 0, 26.9]} />
       <PastelRibbonBridge3D onGroundClick={onGroundClick} />
       <Land id="melody">
         <MelodyKuromiPlatform3D onGroundClick={onGroundClick} />

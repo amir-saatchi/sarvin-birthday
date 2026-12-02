@@ -194,8 +194,8 @@ export function JungleArchway3D({
   );
 }
 
-// Walkable Wooden Jungle Log Bridge from the garden edge (x = 20) out to the moved Dino Land (z = 2.0, width 5.4; see worldSpace.ts)
-// Butt-jointed with zero overlap and zero Z-fighting against Green Land (x = 20.0) and Dinosaur Land (x = 27.5)
+// Walkable Wooden Jungle Log Bridge from the garden edge (x = 26.5) out to the moved Dino Land (z = 2.0, width 5.4; see worldSpace.ts)
+// Butt-jointed with zero overlap and zero Z-fighting against Green Land (x = 26.5) and Dinosaur Land (drawn at x = 44.5)
 export function DinoLogBridge3D({
   onGroundClick,
 }: {
@@ -205,7 +205,7 @@ export function DinoLogBridge3D({
 
   return (
     <group>
-      {/* Clickable warm timber plank deck (garden edge x = 20 out to the land, top at y = 0) */}
+      {/* Clickable warm timber plank deck (garden edge x = 26.5 out to the land, top at y = 0) */}
       <mesh position={[mid, -0.18, 2.0]} onPointerDown={onGroundClick} receiveShadow>
         <boxGeometry args={[len, 0.36, 5.4]} />
         <meshStandardMaterial color="#b45309" roughness={0.72} />

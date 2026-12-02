@@ -18,7 +18,8 @@ import { LandActiveContext } from "./landFrame";
 // Distances are in metres on screen from the unicorn to the nearest edge of the land, with a margin
 // so a land doesn't flicker on and off at the threshold.
 
-const ANIMATE_R = 50;
+// 55: from the middle of the garden (and the unicorn's start) all four lands, ~44-54 m away, still animate
+const ANIMATE_R = 55;
 const DRAW_R = 95;
 const MARGIN = 5;
 

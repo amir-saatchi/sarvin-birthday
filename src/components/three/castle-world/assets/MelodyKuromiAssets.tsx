@@ -242,8 +242,8 @@ export function MelodyKuromiArchway3D({
   );
 }
 
-// Walkable Pastel Ribbon Bridge from the garden edge (z = 21) out to the moved Melody Land (width 5.4; see worldSpace.ts)
-// Exact butt-jointed seams with zero overlap and zero Z-fighting against Green Land (z = 21.0) & Melody & Kuromi Land (z = 28.5)
+// Walkable Pastel Ribbon Bridge from the garden edge (z = 27.5) out to the moved Melody Land (width 5.4; see worldSpace.ts)
+// Exact butt-jointed seams with zero overlap and zero Z-fighting against Green Land (z = 27.5) & Melody & Kuromi Land (drawn at z = 45.5)
 export function PastelRibbonBridge3D({
   onGroundClick,
 }: {
@@ -253,7 +253,7 @@ export function PastelRibbonBridge3D({
 
   return (
     <group>
-      {/* Clickable pastel cream-pink marble deck (garden edge z = 21 out to the land, top at y = 0) */}
+      {/* Clickable pastel cream-pink marble deck (garden edge z = 27.5 out to the land, top at y = 0) */}
       <mesh position={[0, -0.18, mid]} onPointerDown={onGroundClick} receiveShadow>
         <boxGeometry args={[5.4, 0.36, len]} />
         <meshPhysicalMaterial color="#fff1f7" roughness={0.32} clearcoat={0.35} />
