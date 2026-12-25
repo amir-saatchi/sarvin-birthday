@@ -29,6 +29,8 @@ export {
   FrozenLandPlatform3D,
 } from "./FrozenLandAssets";
 
+export { CandyCaneArchway3D, CandyCaneBridge3D, ChristmasLandPlatform3D } from "./ChristmasLandAssets";
+
 export {
   JungleArchway3D,
   DinoLogBridge3D,

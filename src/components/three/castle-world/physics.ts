@@ -6,7 +6,11 @@ import {
   CAPSULE_OBSTACLES,
   CASTLE_RAMP,
   CASTLE_RAMP_SIDE_RAILS,
+  CASTLE_DECK_HALF_W,
   CASTLE_WALL_BOXES,
+  CHRISTMAS_BRIDGE_CENTER_X,
+  CHRISTMAS_BRIDGE_NORTH_Z,
+  CHRISTMAS_BRIDGE_SOUTH_Z,
   CIRCLE_OBSTACLES,
   DINO_BRIDGE_CENTER_Z,
   DINO_BRIDGE_EAST_X,
@@ -38,16 +42,25 @@ type SteeringZone =
   | "dinoBridge"
   | "dino"
   | "melodyBridge"
-  | "melody";
+  | "melody"
+  | "christmasBridge"
+  | "christmas";
+
+/** West of the Crystal Ice Bridge: Frozen Land, and north of it the Candy Cane Bridge and Christmas Land */
+function westZone(z: number): SteeringZone {
+  if (z < CHRISTMAS_BRIDGE_NORTH_Z) return "christmas";
+  if (z < CHRISTMAS_BRIDGE_SOUTH_Z) return "christmasBridge";
+  return "frozen";
+}
 
 function getSteeringZone(x: number, z: number): SteeringZone {
   // My Melody & Kuromi Land is the only thing south of its bridge, and it is wider than the x-range where the
   // east/west bridges start, so decide it by z first
   if (z > MELODY_BRIDGE_SOUTH_Z) return "melody";
   // Dinosaur Land & Frozen Land reach further north (z -19.7) than the main island, but nothing else lies
-  // east / west of their bridges
+  // east of the dino bridge, and west of the ice bridge only Frozen Land and (north of it) Christmas Land
   if (x > DINO_BRIDGE_EAST_X) return "dino";
-  if (x < FROZEN_BRIDGE_WEST_X) return "frozen";
+  if (x < FROZEN_BRIDGE_WEST_X) return westZone(z);
   // North of the main island only the Royal Bridge and the castle exist; the castle is wider than the
   // x-range where the east/west bridges start, so decide by z first.
   if (z < BRIDGE_SOUTH_Z) {
@@ -56,7 +69,6 @@ function getSteeringZone(x: number, z: number): SteeringZone {
     if (z <= CASTLE_RAMP.startZ && Math.abs(x) <= CASTLE_RAMP.maxX) return "castleRamp";
     return "castleLower";
   }
-  if (x < FROZEN_BRIDGE_WEST_X) return "frozen";
   if (x <= FROZEN_BRIDGE_EAST_X) return "frozenBridge";
   if (x >= DINO_BRIDGE_WEST_X) return "dinoBridge";
   if (z > MELODY_BRIDGE_SOUTH_Z) return "melody";
@@ -144,7 +156,8 @@ function detourAroundCapsules(pos: THREE.Vector3, tx: number, tz: number): { x: 
  * the Sloped Royal Ramp (lower courtyard <-> upper castle terrace),
  * the Crystal Ice Bridge (grass <-> frozen land),
  * the Dino Log Bridge (grass <-> dinosaur land),
- * and the Pastel Ribbon Bridge (grass <-> My Melody & Kuromi Land),
+ * the Pastel Ribbon Bridge (grass <-> My Melody & Kuromi Land),
+ * and the Candy Cane Bridge (frozen land <-> Christmas Land),
  * and round the long flanks of capsule obstacles.
  */
 export function getCrossZoneSteeringTarget(
@@ -205,9 +218,44 @@ function getBridgeSteeringTarget(
     posZone === "castleLower" || posZone === "castleRamp" || posZone === "castleUpper";
   const targetIsCastle =
     targetZone === "castleLower" || targetZone === "castleRamp" || targetZone === "castleUpper";
-  const targetIsFrozen = targetZone === "frozen" || targetZone === "frozenBridge";
+  // Christmas Land is only reached through Frozen Land, so a target there also lies across the Crystal Ice Bridge
+  const targetIsChristmas = targetZone === "christmas" || targetZone === "christmasBridge";
+  const targetIsWest = targetZone === "frozen" || targetIsChristmas;
+  const targetIsFrozen = targetIsWest || targetZone === "frozenBridge";
   const targetIsDino = targetZone === "dino" || targetZone === "dinoBridge";
   const targetIsMelody = targetZone === "melody" || targetZone === "melodyBridge";
+  const candyLaneX = (x: number, half: number) =>
+    THREE.MathUtils.clamp(x, CHRISTMAS_BRIDGE_CENTER_X - half, CHRISTMAS_BRIDGE_CENTER_X + half);
+
+  // 0x. Christmas Land -> Candy Cane Bridge / Frozen Land / everywhere beyond it
+  if (posZone === "christmas") {
+    if (Math.abs(pos.x - CHRISTMAS_BRIDGE_CENTER_X) > 1.65) {
+      return { x: candyLaneX(pos.x, 1.35), z: CHRISTMAS_BRIDGE_NORTH_Z - 0.5 };
+    }
+    return {
+      x: candyLaneX(target.x, 1.5),
+      z: targetZone === "christmasBridge" ? target.z : CHRISTMAS_BRIDGE_SOUTH_Z + 0.8,
+    };
+  }
+
+  // 0y. On the Candy Cane Bridge -> Christmas Land OR Frozen Land / everywhere beyond it
+  if (posZone === "christmasBridge") {
+    if (targetZone === "christmas") {
+      return { x: candyLaneX(target.x, 1.5), z: Math.min(target.z, CHRISTMAS_BRIDGE_NORTH_Z - 0.6) };
+    }
+    return { x: candyLaneX(target.x, 1.5), z: Math.max(target.z, CHRISTMAS_BRIDGE_SOUTH_Z + 0.8) };
+  }
+
+  // 0z. Frozen Land -> Candy Cane Bridge / Christmas Land (through the gate in the north fence)
+  if (posZone === "frozen" && targetIsChristmas) {
+    if (Math.abs(pos.x - CHRISTMAS_BRIDGE_CENTER_X) > 1.65) {
+      return { x: candyLaneX(pos.x, 1.35), z: CHRISTMAS_BRIDGE_SOUTH_Z + 0.5 };
+    }
+    return {
+      x: candyLaneX(target.x, 1.5),
+      z: targetZone === "christmas" ? CHRISTMAS_BRIDGE_NORTH_Z - 0.6 : target.z,
+    };
+  }
 
   // 0a. Frozen Land -> Crystal Ice Bridge / Green Land / Castle / Dinosaur Land
   if (posZone === "frozen") {
@@ -231,9 +279,9 @@ function getBridgeSteeringTarget(
     };
   }
 
-  // 0b. On Crystal Ice Bridge -> Frozen Land OR Green Land / Castle / Dinosaur Land
+  // 0b. On Crystal Ice Bridge -> Frozen Land (or Christmas Land beyond it) OR Green Land / Castle / Dinosaur Land
   if (posZone === "frozenBridge") {
-    if (targetZone === "frozen") {
+    if (targetIsWest) {
       return {
         x: Math.min(target.x, FROZEN_BRIDGE_WEST_X - 0.6),
         z: THREE.MathUtils.clamp(
@@ -352,7 +400,7 @@ function getBridgeSteeringTarget(
         };
       }
       return {
-        x: targetZone === "frozen" ? FROZEN_BRIDGE_WEST_X - 0.6 : target.x,
+        x: targetIsWest ? FROZEN_BRIDGE_WEST_X - 0.6 : target.x,
         z: THREE.MathUtils.clamp(
           target.z,
           FROZEN_BRIDGE_CENTER_Z - 1.5,
@@ -501,8 +549,13 @@ export function getTerraceTopAt(x: number, z: number, pad = 0): number {
 export function getSurfaceHeightAt(x: number, z: number): number {
   const rampY = getRampHeightAt(x, z);
   if (rampY !== null) return rampY;
-  if (z <= UPPER_CASTLE_Z) return UPPER_CASTLE_Y;
+  if (onUpperCastle(x, z)) return UPPER_CASTLE_Y;
   return getTerraceTopAt(x, z);
+}
+
+/** On the castle's raised terrace (Christmas Land lies just as far north, but away to the west at ground level) */
+function onUpperCastle(x: number, z: number): boolean {
+  return z <= UPPER_CASTLE_Z && Math.abs(x) <= CASTLE_DECK_HALF_W;
 }
 
 export function getWalkableFloorHeight(x: number, z: number, currentY: number): number {
@@ -511,7 +564,7 @@ export function getWalkableFloorHeight(x: number, z: number, currentY: number): 
     return rampY;
   }
 
-  if (z <= UPPER_CASTLE_Z && currentY >= UPPER_CASTLE_Y - 0.45) {
+  if (onUpperCastle(x, z) && currentY >= UPPER_CASTLE_Y - 0.45) {
     return UPPER_CASTLE_Y;
   }
 
@@ -752,13 +805,13 @@ export function resolvePlayerCollisions(
   for (const obs of CIRCLE_OBSTACLES) {
     pushOutOfCircle(pos, obs.x, obs.z, obs.r + UNICORN_RADIUS);
   }
-  // Long rounded obstacles (Triceratops, sitting dinos, fossil plinth)
+  // Long rounded obstacles (Triceratops, sitting dinos, fossil plinth, Santa's workshop & sleigh)
   for (const cap of CAPSULE_OBSTACLES) {
     const c = capsuleCircleAt(cap, pos.x, pos.z, capsuleScratch);
     pushOutOfCircle(pos, c.x, c.z, c.r + UNICORN_RADIUS);
   }
 
-  // Keep cleanly within the union of the 3 connected walkable zones (grass, bridge, castle)
+  // Keep cleanly within the union of the connected walkable zones (WALKABLE_ZONES)
   const clamped = clampToWalkableZones(pos.x, pos.z);
   pos.x = clamped.x;
   pos.z = clamped.z;

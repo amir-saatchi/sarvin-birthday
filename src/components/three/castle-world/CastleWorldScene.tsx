@@ -26,12 +26,19 @@ import {
   CASTLE_CROWN_POS,
   CASTLE_ROSE_GARDEN_POS,
   CASTLE_SWAN_POND_POS,
+  CAROLERS_POS,
+  CAROLERS_R,
+  CHRISTMAS_BOUNCE_GIFTS,
+  CHRISTMAS_BRIDGE_CENTER_X,
+  CHRISTMAS_TREE_POS,
+  CHRISTMAS_TREE_R,
   DINO_BABY_PINK_POS,
   DINO_BIG_BLUE_POS,
   DINO_BOUNCE_EGGS,
   DINO_BRONTO_POS,
   DINO_SKELETON_POS,
   DINO_TRICERATOPS_POS,
+  ELF_BENCH_POS,
   FROZEN_CARROT_PATCH_POS,
   FROZEN_CAVE,
   FROZEN_IGLOOS,
@@ -52,6 +59,8 @@ import {
   GARDEN_MUSHROOM_HOUSE_POS,
   GARDEN_SLIDE_POS,
   GARDEN_SWING_POS,
+  GINGERBREAD_HOUSE_POS,
+  GINGERBREAD_HOUSE_R,
   HEART_TRAIL,
   KUROMI_HOST_POS,
   KUROMI_MOON_SWING_POS,
@@ -68,12 +77,21 @@ import {
   MELODY_WHEEL_PAD_TRIGGER_R,
   MELODY_WHEEL_POS,
   PLAYER_START_POS,
+  REINDEER_MEADOW_POS,
+  REINDEER_MEADOW_R,
+  SANTA_POS,
+  SLEIGH_PAD,
+  SLEIGH_PAD_TRIGGER_R,
+  SLEIGH_POS,
+  SNOW_GLOBE_POS,
+  SNOW_GLOBE_R,
   STAR_SPOTS,
 } from "./worldData";
 import { playerWorldPos } from "./playerTracker";
 import { stepDrawn, toWorld, warpToLayout, warpToWorld } from "./worldSpace";
 import { SLIDE_RIDE_DURATION, slideRidePose } from "./frozenSlideRide";
 import { WHEEL_RIDE_DURATION, wheelGondolaToBoard, wheelRidePose } from "./melodyWheelRide";
+import { SLEIGH_RIDE_DURATION, sleighRideClock, sleighRidePose } from "./sleighRide";
 
 // true: the camera swings round behind the unicorn as she turns. false: fixed north-facing camera.
 const CAMERA_FOLLOWS_FACING = true;
@@ -82,6 +100,21 @@ const CAMERA_FOLLOWS_FACING = true;
 const STAR_DRAW_POS = STAR_SPOTS.map(toWorld);
 const HEART_DRAW_POS = HEART_TRAIL.map(toWorld);
 const CASTLE_SPARKLES_POS = toWorld([0, 4.2, -48]);
+// Everything she bounces off when she walks onto it
+const BOUNCE_SPOTS = [
+  ...BOUNCE_MUSHROOMS,
+  ...DINO_BOUNCE_EGGS,
+  ...MELODY_JELLY_PADS,
+  ...KUROMI_STAR_PADS,
+  ...CHRISTMAS_BOUNCE_GIFTS,
+];
+// Tall, wide things the chase camera would end up inside when she walks away from them: where they are drawn, and
+// the radius the camera stays out of (at its own height)
+const CAMERA_BLOCKERS: { x: number; z: number; r: number }[] = [
+  { x: toWorld(CHRISTMAS_TREE_POS)[0], z: toWorld(CHRISTMAS_TREE_POS)[2], r: 3.4 },
+];
+// Christmas Land lies north of Frozen Land, west of the Royal Castle's island
+const inChristmasLand = (x: number, z: number) => x < -27.0 && z < -23.0;
 
 export type CastleWorldSceneProps = {
   collectedStars: boolean[];
@@ -120,6 +153,7 @@ export function CastleWorldScene({
   const inDinoLandRef = useRef(false);
   const inMelodyLandRef = useRef(false);
   const inCastleRef = useRef(false);
+  const inChristmasLandRef = useRef(false);
   const blockedTimerRef = useRef(0);
   // Ice Slide ride: start time (performance.now ms) while riding, and when the lift pad works again
   const rideStartRef = useRef<number | null>(null);
@@ -127,6 +161,18 @@ export function CastleWorldScene({
   // Ferris Wheel ride (My Melody Land): clock time it started and the gondola she rides, and when the pad works again
   const wheelRideRef = useRef<{ start: number; gondola: number } | null>(null);
   const wheelCooldownUntilRef = useRef(0);
+  // Santa's Sleigh ride (Christmas Land): clock time it started (the sleigh follows sleighRideClock), and when the
+  // pad works again
+  const sleighRideRef = useRef<number | null>(null);
+  const sleighCooldownUntilRef = useRef(0);
+
+  // The sleigh is parked whenever the scene (re)starts
+  useEffect(() => {
+    sleighRideClock.start = -1;
+    return () => {
+      sleighRideClock.start = -1;
+    };
+  }, []);
 
   useEffect(() => {
     const keys = keysRef.current;
@@ -193,7 +239,8 @@ export function CastleWorldScene({
     const now = performance.now();
     const rideStart = rideStartRef.current;
     const wheelRide = wheelRideRef.current;
-    const riding = rideStart !== null || wheelRide !== null;
+    const sleighStart = sleighRideRef.current;
+    const riding = rideStart !== null || wheelRide !== null || sleighStart !== null;
     // On the skating pond (and Kuromi's skate rink) she glides a little faster, without trotting
     const onIce =
       !riding &&
@@ -235,6 +282,20 @@ export function CastleWorldScene({
       if (elapsed >= WHEEL_RIDE_DURATION) {
         wheelRideRef.current = null;
         wheelCooldownUntilRef.current = now + 1200;
+        pos.y = 0;
+        jumpVelRef.current = 0;
+      }
+    } else if (sleighStart !== null) {
+      // Sleigh ride: hop in, fly once round the giant Christmas tree behind the reindeer, hop out
+      const elapsed = state.clock.elapsedTime - sleighStart;
+      const yaw = sleighRidePose(Math.min(elapsed, SLEIGH_RIDE_DURATION), pos);
+      const diff = Math.atan2(Math.sin(yaw - playerYawRef.current), Math.cos(yaw - playerYawRef.current));
+      playerYawRef.current += diff * Math.min(1, dt * 8);
+      moved = true;
+      if (elapsed >= SLEIGH_RIDE_DURATION) {
+        sleighRideRef.current = null;
+        sleighRideClock.start = -1;
+        sleighCooldownUntilRef.current = now + 1200;
         pos.y = 0;
         jumpVelRef.current = 0;
       }
@@ -382,7 +443,23 @@ export function CastleWorldScene({
       playSparkleSound();
     }
 
-    for (const [mx, , mz] of [...BOUNCE_MUSHROOMS, ...DINO_BOUNCE_EGGS, ...MELODY_JELLY_PADS, ...KUROMI_STAR_PADS]) {
+    // Step on the glowing star pad to fly in Santa's Sleigh
+    if (
+      !riding &&
+      sleighRideRef.current === null &&
+      now > sleighCooldownUntilRef.current &&
+      pos.y < 0.2 &&
+      Math.hypot(pos.x - SLEIGH_PAD[0], pos.z - SLEIGH_PAD[2]) < SLEIGH_PAD_TRIGGER_R
+    ) {
+      sleighRideRef.current = state.clock.elapsedTime;
+      sleighRideClock.start = state.clock.elapsedTime;
+      targetPosRef.current = null;
+      blockedTimerRef.current = 0;
+      jumpVelRef.current = 0;
+      playSparkleSound();
+    }
+
+    for (const [mx, , mz] of BOUNCE_SPOTS) {
       if (
         !riding &&
         Math.hypot(pos.x - mx, pos.z - mz) < 0.95 &&
@@ -479,11 +556,19 @@ export function CastleWorldScene({
     }
 
     // One-time-on-entry Royal Castle welcome message (resets when returning south across the Royal Bridge)
-    if (pos.z < -26.0 && !inCastleRef.current) {
+    if (pos.z < -26.0 && pos.x > -27.0 && !inCastleRef.current) {
       inCastleRef.current = true;
       triggerOnEnter("castle", t.castleWorld.castleGateMsg);
     } else if (pos.z > -21.5) {
       inCastleRef.current = false;
+    }
+
+    // One-time-on-entry Christmas Land welcome message (resets when returning south across the Candy Cane Bridge)
+    if (inChristmasLand(pos.x, pos.z) && !inChristmasLandRef.current) {
+      inChristmasLandRef.current = true;
+      triggerOnEnter("christmas", t.castleWorld.christmasLandMsg);
+    } else if (pos.z > -20.5 || pos.x > -27.0) {
+      inChristmasLandRef.current = false;
     }
 
     // One-time-on-entry My Melody & Kuromi Land welcome message (resets when returning north across the Pastel Ribbon Bridge)
@@ -512,6 +597,27 @@ export function CastleWorldScene({
       triggerOnEnter("jellyPads", t.castleWorld.melodyJellyMsg);
     } else if (KUROMI_STAR_PADS.some((p) => nearXZ(p, 1.6))) {
       triggerOnEnter("starPads", t.castleWorld.kuromiStarPadMsg);
+    } else if (sleighStart !== null || nearXZ(SLEIGH_PAD, 2.6) || nearXZ(SLEIGH_POS, 3.0)) {
+      triggerOnEnter("sleigh", t.castleWorld.sleighMsg);
+    } else if (nearXZ(SANTA_POS, 2.8)) {
+      triggerOnEnter("santa", t.castleWorld.santaMsg);
+    } else if (nearXZ(ELF_BENCH_POS, 2.9)) {
+      triggerOnEnter("elves", t.castleWorld.elvesMsg);
+    } else if (nearXZ(CHRISTMAS_TREE_POS, CHRISTMAS_TREE_R + 2.0)) {
+      triggerOnEnter("christmasTree", t.castleWorld.christmasTreeMsg);
+    } else if (nearXZ(GINGERBREAD_HOUSE_POS, GINGERBREAD_HOUSE_R + 2.2)) {
+      triggerOnEnter("gingerbread", t.castleWorld.gingerbreadMsg);
+    } else if (nearXZ(CAROLERS_POS, CAROLERS_R + 1.8)) {
+      triggerOnEnter("carolers", t.castleWorld.carolersMsg);
+    } else if (CHRISTMAS_BOUNCE_GIFTS.some((p) => nearXZ(p, 1.8))) {
+      triggerOnEnter("bouncyGifts", t.castleWorld.bouncyGiftsMsg);
+    } else if (nearXZ(SNOW_GLOBE_POS, SNOW_GLOBE_R + 1.8)) {
+      triggerOnEnter("snowGlobe", t.castleWorld.snowGlobeMsg);
+    } else if (nearXZ(REINDEER_MEADOW_POS, REINDEER_MEADOW_R + 1.8)) {
+      triggerOnEnter("reindeer", t.castleWorld.reindeerMsg);
+    } else if (Math.abs(pos.x - CHRISTMAS_BRIDGE_CENTER_X) < 3.4 && pos.z < -16.6 && pos.z > -20.4) {
+      // In front of the Candy Cane Archway, on Frozen Land's side
+      triggerOnEnter("christmasGate", t.castleWorld.christmasGateMsg);
     } else if (brontoDist < 2.8) {
       triggerOnEnter("bronto", t.castleWorld.brontoMsg);
     } else if (nearXZ(DINO_TRICERATOPS_POS, 3.6)) {
@@ -568,7 +674,8 @@ export function CastleWorldScene({
       (activeGreetingZoneRef.current !== "frozen" || pos.x >= -28.5) &&
       (activeGreetingZoneRef.current !== "dino" || pos.x <= 28.5) &&
       (activeGreetingZoneRef.current !== "melodyLand" || pos.z <= 29.5) &&
-      (activeGreetingZoneRef.current !== "castle" || pos.z >= -26.0)
+      (activeGreetingZoneRef.current !== "castle" || pos.z >= -26.0) &&
+      (activeGreetingZoneRef.current !== "christmas" || !inChristmasLand(pos.x, pos.z))
     ) {
       activeGreetingZoneRef.current = null;
     }
@@ -580,6 +687,13 @@ export function CastleWorldScene({
       // On the Ferris Wheel the camera swings round to the north, looking at the wheel face-on
       const turn = Math.atan2(Math.sin(0 - camYawRef.current), Math.cos(0 - camYawRef.current));
       camYawRef.current += turn * (1 - Math.exp(-3 * dt));
+    } else if (sleighStart !== null) {
+      // In the sleigh the camera stays behind it, swinging round the tree with it
+      const turn = Math.atan2(
+        Math.sin(playerYawRef.current - camYawRef.current),
+        Math.cos(playerYawRef.current - camYawRef.current)
+      );
+      camYawRef.current += turn * (1 - Math.exp(-2.6 * dt));
     } else if (rideStart !== null) {
       // On the slide the camera swings round outside the spiral, looking in at her and the tower
       const rx = FROZEN_SLIDE_POS[0] - pos.x;
@@ -600,7 +714,16 @@ export function CastleWorldScene({
     const fx = Math.sin(camYaw);
     const fz = Math.cos(camYaw);
     const camOffsetY = isNarrow ? 4.8 : 4.2;
-    const camBack = (isNarrow ? 6.8 : 5.8) * (wheelRide ? 1.6 : 1);
+    // Further back on the wheel, and in the sleigh so the reindeer stay in view
+    let camBack = (isNarrow ? 6.8 : 5.8) * (wheelRide ? 1.6 : sleighStart !== null ? 1.75 : 1);
+    // Like a spring arm: the camera stops short of a blocker behind her instead of going inside it
+    for (const blocker of CAMERA_BLOCKERS) {
+      const ox = drawX - blocker.x;
+      const oz = drawZ - blocker.z;
+      const along = -(ox * fx + oz * fz);
+      const disc = along * along - (ox * ox + oz * oz - blocker.r * blocker.r);
+      if (along < 0 && disc > 0) camBack = Math.min(camBack, Math.max(1.2, -along - Math.sqrt(disc)));
+    }
     camTargetRef.current.set(drawX - fx * camBack, camOffsetY + pos.y * 0.9, drawZ - fz * camBack);
     camera.position.lerp(camTargetRef.current, Math.min(1, dt * (riding ? 10 : 4.5)));
     camera.lookAt(drawX + fx * 1.8, 0.8 + pos.y * 0.9, drawZ + fz * 1.8);
@@ -614,7 +737,7 @@ export function CastleWorldScene({
 
       <CastleWorldTerrain onGroundClick={handleGroundClick} />
 
-      {/* 10 Collectible Magical Birthday Stars */}
+      {/* 12 Collectible Magical Birthday Stars */}
       {STAR_SPOTS.map(
         (_, idx) =>
           !collectedStars[idx] && (

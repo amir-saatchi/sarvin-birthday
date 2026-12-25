@@ -1,11 +1,12 @@
 // Procedural chiptune background music for Castle World (Web Audio, zero files).
 // One original 16-bar theme, re-arranged per land: bouncy 8-bit in the garden, brass march at the
 // upper castle, sleigh-bell celesta in Frozen Land, marimba + bongos in Dino Land, music box in
-// My Melody & Kuromi Land. Land changes take effect on the next bar so the groove never breaks.
+// My Melody & Kuromi Land, jolly jingling bells in Christmas Land. Land changes take effect on the next
+// bar so the groove never breaks.
 
 import { getAudioContext } from "./soundEffects";
 
-export type CastleZone = "garden" | "castle" | "frozen" | "dino" | "sweet";
+export type CastleZone = "garden" | "castle" | "frozen" | "dino" | "sweet" | "christmas";
 
 // ---------------------------------------------------------------- score
 // 8 steps (eighth notes) per bar. Note = "C5", "-" = hold previous note, "." = rest.
@@ -126,6 +127,13 @@ const ARRANGEMENTS: Record<CastleZone, Arrangement> = {
     bass: "triangle", bassPattern: "R . 5 . 3 . 5 .", bassGain: 0.16,
     comp: "musicbox", compPattern: "..x...x.", compGain: 0.02,
     drums: { hat: "..o...o.", shaker: "oxoxoxox" },
+  },
+  christmas: {
+    bpm: 132, swing: 0.16, transpose: 7,
+    lead: "bell", leadOctave: 0, leadGain: 0.085,
+    bass: "triangle", bassPattern: "R . 5 . R . 5 .", bassGain: 0.18,
+    comp: "celesta", compPattern: ".x.x.x.x", compGain: 0.016,
+    drums: { sleigh: "xoxxxoxx", kick: "x...x...", hat: "..o...o." },
   },
 };
 
@@ -468,7 +476,9 @@ export class CastleMusic {
 export function castleZoneAt(x: number, z: number): CastleZone {
   if (Math.abs(x) > 1e5) return "garden"; // player position not known yet
   // Layout coordinates; each bridge is a 1 m layout strip (drawn 18 m), and the music changes halfway across.
-  // Castle first: the grand castle (z < -24.0) is nearly as wide as the gaps to Frozen/Dino Land
+  // Christmas Land lies north of Frozen Land, across the Candy Cane Bridge (layout z -22 to -21)
+  if (x < -27.0 && z < -21.5) return "christmas";
+  // Castle next: the grand castle (z < -24.0) is nearly as wide as the gaps to Frozen/Dino Land
   if (z < -24.0) return "castle";
   if (x < -27.0) return "frozen";
   if (x > 27.0) return "dino";

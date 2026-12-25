@@ -192,7 +192,7 @@ export function CastleWorldGame3D() {
           </div>
         )}
 
-        {/* All 7 Stars Win Celebration */}
+        {/* All Stars Win Celebration */}
         {/* Compact banner at the top and the button at the bottom, so the celebrating pony stays visible */}
         {won && (
           <>

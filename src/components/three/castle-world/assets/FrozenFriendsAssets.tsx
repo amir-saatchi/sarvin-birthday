@@ -6,7 +6,7 @@ import { useFrame } from "../landFrame";
 import { warpToWorld } from "../worldSpace";
 import { Sparkles, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import type { Vec3 } from "../types";
+import type { TreeSpot, Vec3 } from "../types";
 import { playerWorldPos } from "../playerTracker";
 import {
   FROZEN_BUNNY_SPOTS,
@@ -35,6 +35,7 @@ import {
   FROZEN_WATERFALL_POOL_R,
   iglooTunnel,
   type IglooSpot,
+  type WinterPropKind,
 } from "../worldData";
 
 type GroundClick = (e: ThreeEvent<PointerEvent>) => void;
@@ -83,7 +84,24 @@ function WinterInstancedMesh({
   return <instancedMesh ref={ref} args={[geometry, material, list.length]} castShadow dispose={null} />;
 }
 
-function WinterInstances() {
+export type WinterPineVariant = "tree_big_snow" | "tree_chr_big" | "tree_chr_small";
+
+/**
+ * Pines, props and logs from the winter pack for one land (suspends while the model loads). Pass module
+ * constants: the placements are worked out once.
+ */
+export function WinterPack3D({
+  pines,
+  pineVariant,
+  props,
+  logs,
+}: {
+  pines: TreeSpot[];
+  /** Which pine model the idx-th spot uses */
+  pineVariant: (idx: number) => WinterPineVariant;
+  props: { kind: WinterPropKind; pos: Vec3; scale: number; rotY: number }[];
+  logs?: { pos: Vec3; rotY: number; scale: number }[];
+}) {
   const { nodes } = useGLTF(WINTER_MODEL_URL);
   const groups = useMemo(() => {
     const byNode = new Map<string, Placement[]>();
@@ -99,8 +117,8 @@ function WinterInstances() {
       const bb = mesh.geometry.boundingBox!;
       return Math.max(bb.max.y - bb.min.y, 0.001);
     };
-    FROZEN_PINE_SPOTS.forEach((tree, idx) => {
-      const variant = idx === 2 || idx === 6 ? "tree_big_snow" : idx % 2 === 0 ? "tree_chr_big" : "tree_chr_small";
+    pines.forEach((tree, idx) => {
+      const variant = pineVariant(idx);
       add(variant, {
         x: tree.pos[0],
         z: tree.pos[2],
@@ -108,14 +126,12 @@ function WinterInstances() {
         s: (WINTER_PINE_HEIGHT / heightOf(variant)) * tree.scale,
       });
     });
-    FROZEN_PROP_SPOTS.forEach((p) =>
-      add(p.kind, { x: p.pos[0], z: p.pos[2], rotY: p.rotY, s: WINTER_PROP_SCALE * p.scale })
-    );
-    FROZEN_LOG_SPOTS.forEach((l) => add("log", { x: l.pos[0], z: l.pos[2], rotY: l.rotY, s: WINTER_PROP_SCALE * l.scale }));
+    props.forEach((p) => add(p.kind, { x: p.pos[0], z: p.pos[2], rotY: p.rotY, s: WINTER_PROP_SCALE * p.scale }));
+    logs?.forEach((l) => add("log", { x: l.pos[0], z: l.pos[2], rotY: l.rotY, s: WINTER_PROP_SCALE * l.scale }));
     return [...byNode.entries()]
       .map(([name, list]) => ({ name, list, mesh: nodes[name] as THREE.Mesh | undefined }))
       .filter((g): g is { name: string; list: Placement[]; mesh: THREE.Mesh } => !!g.mesh);
-  }, [nodes]);
+  }, [nodes, pines, pineVariant, props, logs]);
 
   return (
     <>
@@ -126,6 +142,10 @@ function WinterInstances() {
   );
 }
 useGLTF.preload(WINTER_MODEL_URL);
+
+// Frozen Land mixes in two big snow-laden pines among the Christmas-tree shaped ones
+const frozenPineVariant = (idx: number): WinterPineVariant =>
+  idx === 2 || idx === 6 ? "tree_big_snow" : idx % 2 === 0 ? "tree_chr_big" : "tree_chr_small";
 
 // ---------------------------------------------------------------------------------------------
 // Penguins
@@ -995,7 +1015,12 @@ export function FrozenExpansion3D({ onGroundClick }: { onGroundClick: GroundClic
   return (
     <group>
       <Suspense fallback={null}>
-        <WinterInstances />
+        <WinterPack3D
+          pines={FROZEN_PINE_SPOTS}
+          pineVariant={frozenPineVariant}
+          props={FROZEN_PROP_SPOTS}
+          logs={FROZEN_LOG_SPOTS}
+        />
       </Suspense>
       <IceSlide3D onGroundClick={onGroundClick} />
       {FROZEN_IGLOOS.map((ig, i) => (

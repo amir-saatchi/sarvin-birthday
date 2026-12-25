@@ -724,9 +724,27 @@ export function IceLantern3D({ position }: { position: Vec3 }) {
 }
 
 // Snowy / ice crystal perimeter fences closing Frozen Land (all rows instanced: 4 draw calls in total)
-type FenceRow = { from: [number, number]; to: [number, number] };
+export type FenceRow = { from: [number, number]; to: [number, number] };
+export type FencePalette = {
+  railHi: string;
+  railLo: string;
+  /** 0 for a painted lower rail, ~0.45 for a silvery one */
+  railLoMetalness: number;
+  post: string;
+  cap: string;
+  capGlow: string;
+};
+const ICE_FENCE: FencePalette = {
+  railHi: "#bae6fd",
+  railLo: "#e2e8f0",
+  railLoMetalness: 0.45,
+  post: "#f0f9ff",
+  cap: "#7dd3fc",
+  capGlow: "#38bdf8",
+};
 const FROZEN_FENCE_ROWS: FenceRow[] = [
-  { from: [-66.9, -20.4], to: [-28.1, -20.4] }, // north
+  { from: [-66.9, -20.4], to: [-50.3, -20.4] }, // north, west of the Candy Cane Bridge gate
+  { from: [-44.7, -20.4], to: [-28.1, -20.4] }, // north, east of the gate
   { from: [-66.9, 24.4], to: [-28.1, 24.4] }, // south
   { from: [-66.9, -20.4], to: [-66.9, -9.4] }, // west, north of the waterfall cliff
   { from: [-66.9, 10.2], to: [-66.9, 24.4] }, // west, south of the ice cave
@@ -734,7 +752,8 @@ const FROZEN_FENCE_ROWS: FenceRow[] = [
   { from: [-28.1, 4.8], to: [-28.1, 24.4] }, // east, south of the bridge opening
 ];
 
-function IceFences3D() {
+/** Post-and-rail fences along `rows` (pass a module constant), drawn with four instanced meshes. */
+export function FenceRows3D({ rows, palette }: { rows: FenceRow[]; palette: FencePalette }) {
   const postRef = useRef<THREE.InstancedMesh>(null);
   const capRef = useRef<THREE.InstancedMesh>(null);
   const railHiRef = useRef<THREE.InstancedMesh>(null);
@@ -743,7 +762,7 @@ function IceFences3D() {
   const { posts, rails } = useMemo(() => {
     const posts: [number, number][] = [];
     const rails: { x: number; z: number; len: number; yaw: number }[] = [];
-    for (const { from, to } of FROZEN_FENCE_ROWS) {
+    for (const { from, to } of rows) {
       const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
       const count = Math.max(2, Math.round(len / 1.45) + 1);
       for (let i = 0; i < count; i++) {
@@ -758,7 +777,7 @@ function IceFences3D() {
       });
     }
     return { posts, rails };
-  }, []);
+  }, [rows]);
 
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
@@ -790,21 +809,21 @@ function IceFences3D() {
     <group>
       <instancedMesh ref={railHiRef} args={[undefined, undefined, rails.length]}>
         <boxGeometry args={[1, 0.1, 0.1]} />
-        <meshPhysicalMaterial color="#bae6fd" roughness={0.22} clearcoat={0.75} />
+        <meshPhysicalMaterial color={palette.railHi} roughness={0.22} clearcoat={0.75} />
       </instancedMesh>
       <instancedMesh ref={railLoRef} args={[undefined, undefined, rails.length]}>
         <boxGeometry args={[1, 0.09, 0.09]} />
-        <meshStandardMaterial color="#e2e8f0" metalness={0.45} roughness={0.25} />
+        <meshStandardMaterial color={palette.railLo} metalness={palette.railLoMetalness} roughness={0.25} />
       </instancedMesh>
       <instancedMesh ref={postRef} args={[undefined, undefined, posts.length]}>
         <cylinderGeometry args={[0.09, 0.11, 0.8, 6]} />
-        <meshPhysicalMaterial color="#f0f9ff" roughness={0.22} clearcoat={0.7} />
+        <meshPhysicalMaterial color={palette.post} roughness={0.22} clearcoat={0.7} />
       </instancedMesh>
       <instancedMesh ref={capRef} args={[undefined, undefined, posts.length]}>
         <coneGeometry args={[0.11, 0.18, 6]} />
         <meshPhysicalMaterial
-          color="#7dd3fc"
-          emissive="#38bdf8"
+          color={palette.cap}
+          emissive={palette.capGlow}
           emissiveIntensity={0.45}
           roughness={0.15}
           clearcoat={0.95}
@@ -1041,8 +1060,9 @@ export function FrozenLandPlatform3D({
       {/* === SPARKLING ICE PALACE GAZEBO ([-49.5, 0, 2.0]) === */}
       <IcePalaceGazebo3D position={FROZEN_GAZEBO_POS} />
 
-      {/* === PERIMETER SNOWY / ICE CRYSTAL FENCES (east bridge opening z ∈ [-0.8, 4.8]; cliff & cave close the west) === */}
-      <IceFences3D />
+      {/* === PERIMETER SNOWY / ICE CRYSTAL FENCES (east bridge opening z ∈ [-0.8, 4.8]; north gate to the Candy Cane
+          Bridge x ∈ [-50.3, -44.7]; cliff & cave close the west) === */}
+      <FenceRows3D rows={FROZEN_FENCE_ROWS} palette={ICE_FENCE} />
 
       {/* === SLIDE, IGLOOS, PENGUINS, WATERFALL, ICE CAVE, DEN, BUNNIES, PINES & WINTER PROPS === */}
       <FrozenExpansion3D onGroundClick={onGroundClick} />

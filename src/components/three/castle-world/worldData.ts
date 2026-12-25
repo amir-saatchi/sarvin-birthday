@@ -19,7 +19,7 @@ import type {
 import { bridgeAlong } from "./worldSpace";
 
 // Expanded multi-zone open castle kingdom!
-// 9 seamlessly connected walkable zones: Main Grass Island <-> Royal Bridge <-> Royal Castle, Crystal Ice Bridge <-> Frozen Land, Dino Log Bridge <-> Dinosaur Land, & Pastel Ribbon Bridge <-> My Melody & Kuromi Land
+// 11 seamlessly connected walkable zones: Main Grass Island <-> Royal Bridge <-> Royal Castle, Crystal Ice Bridge <-> Frozen Land, Dino Log Bridge <-> Dinosaur Land, Pastel Ribbon Bridge <-> My Melody & Kuromi Land, & (from Frozen Land's north gate) Candy Cane Bridge <-> Christmas Land
 // The main garden island's grass deck. Its edges are where the four bridges start (worldSpace.ts BANDS); in layout
 // each bridge is a 1 m strip from here to its land, drawn 18 m long.
 export const GARDEN_DECK = { minX: -26.5, maxX: 26.5, minZ: -23.5, maxZ: 27.5 } as const;
@@ -40,6 +40,10 @@ export const WALKABLE_ZONES: WalkableZone[] = [
   { id: "melodyBridge", minX: -2.0, maxX: 2.0, minZ: 24.9, maxZ: 29.2 },
   // My Melody & Kuromi Land: stops a unicorn-radius inside the ribbon fences (x = ±21.4, south z = 71.9)
   { id: "melody", minX: -20.4, maxX: 20.4, minZ: 29.0, maxZ: 70.9 },
+  // Candy Cane Bridge from the gate in Frozen Land's north fence (x = -47.5 ± 2) on to Christmas Land, which stops a
+  // unicorn-radius inside its candy fences (west x = -66.9, east x = -28.1, north z = -61.4, south z = -22.6)
+  { id: "christmasBridge", minX: -49.5, maxX: -45.5, minZ: -23.5, maxZ: -19.3 },
+  { id: "christmas", minX: -66.2, maxX: -28.75, minZ: -60.7, maxZ: -23.3 },
 ];
 
 // Tap-to-move steering: where each bridge begins on the garden side (just outside the lawn) and on the land side
@@ -58,6 +62,12 @@ export const DINO_BRIDGE_CENTER_Z = 2.0;
 
 export const MELODY_BRIDGE_NORTH_Z = 25.7;
 export const MELODY_BRIDGE_SOUTH_Z = 28.8;
+
+// The Candy Cane Bridge leaves Frozen Land (not the garden) through a gate in its north fence
+export const CHRISTMAS_BRIDGE_CENTER_X = -47.5;
+export const CHRISTMAS_BRIDGE_SOUTH_Z = -20.1;
+// Where tap-to-move steering stops treating the player as "on the bridge" (just south of the Christmas zone, z -23.3)
+export const CHRISTMAS_BRIDGE_NORTH_Z = -23.1;
 
 // Two-level Royal Castle Platform elevation & sloped ramp geometry
 export const UPPER_CASTLE_Z = -42.5;
@@ -205,6 +215,50 @@ export function melodyWheelSeat(a: number): Vec3 {
   ];
 }
 
+// Christmas Land's giant Christmas tree and Santa's Sleigh. They sit up here because the heart trail places hearts
+// along the sleigh ride.
+export const CHRISTMAS_TREE_POS: Vec3 = [-47.5, 0, -41.0];
+// Radius of the toy train's track round the tree, and the collision footprint of tree + presents + track
+export const CHRISTMAS_TRAIN_R = 3.5;
+export const CHRISTMAS_TREE_R = 4.0;
+// The sleigh is parked due east of the tree, facing north, with two reindeer harnessed in front. A ride flies it
+// once round the tree: a circle of radius SLEIGH_LOOP_R at angle a (x = cx + R·cos a, z = cz + R·sin a), going
+// north first (a runs from 0 down to -2π), climbing to SLEIGH_FLY_Y and coming back down onto its parking spot.
+export const SLEIGH_LOOP_R = 12.5;
+export const SLEIGH_FLY_Y = 6.2;
+export const SLEIGH_POS: Vec3 = [CHRISTMAS_TREE_POS[0] + SLEIGH_LOOP_R, 0, CHRISTMAS_TREE_POS[2]];
+// Sleigh floor above the snow (the unicorn stands on it)
+export const SLEIGH_SEAT_Y = 0.42;
+const smooth01 = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+/** The sleigh at fraction f of its loop (0 = parked, 1 = parked again): where it is and the yaw it faces. */
+export function sleighLoopPose(f: number): { pos: Vec3; yaw: number } {
+  const a = -Math.PI * 2 * f;
+  const climb = smooth01(f / 0.14) * (1 - smooth01((f - 0.86) / 0.14));
+  return {
+    pos: [
+      CHRISTMAS_TREE_POS[0] + Math.cos(a) * SLEIGH_LOOP_R,
+      SLEIGH_FLY_Y * climb,
+      CHRISTMAS_TREE_POS[2] + Math.sin(a) * SLEIGH_LOOP_R,
+    ],
+    yaw: Math.atan2(Math.sin(a), -Math.cos(a)),
+  };
+}
+// Sleigh (back at z + 1.2) & its reindeer (lead nose at z - 5.7): one capsule along the team
+export const SLEIGH_CAPSULE: CapsuleObstacle = {
+  ax: SLEIGH_POS[0],
+  az: SLEIGH_POS[2] + 0.15,
+  bx: SLEIGH_POS[0],
+  bz: SLEIGH_POS[2] - 4.75,
+  r: 1.15,
+};
+// Glowing star boarding pad beside the sleigh (toward the tree), and where the ride sets her down again
+export const SLEIGH_PAD: Vec3 = [SLEIGH_POS[0] - 2.6, 0, SLEIGH_POS[2]];
+export const SLEIGH_PAD_TRIGGER_R = 0.8;
+export const SLEIGH_EXIT: Vec3 = [SLEIGH_POS[0] - 4.3, 0, SLEIGH_POS[2]];
+
 // Kept empty (no corner terraces on the main grass island) while preserving extensibility in physics/terrain
 export const RAISED_TERRACES: RaisedTerrace[] = [];
 
@@ -292,6 +346,11 @@ export const SKY_MINI_ISLANDS: SkyMiniIslandSpot[] = [
   { pos: [36, -1.2, -34], size: 5.0, treeColor: "#7dd3fc", theme: "grass" },
   { pos: [-37, -1.6, 38], size: 4.5, treeColor: "#fde047", theme: "grass" },
   { pos: [37, -1.5, 38], size: 4.5, treeColor: "#c084fc", theme: "grass" },
+  // Christmas Land snowy mini-islands (West & North, past the island's x = -67.5 and z = -62 edges)
+  { pos: [-75, -1.4, -34], size: 5.0, treeColor: "#22c55e", theme: "christmas" },
+  { pos: [-75, -1.8, -52], size: 4.5, treeColor: "#16a34a", theme: "christmas" },
+  { pos: [-38, -1.2, -69.5], size: 5.0, treeColor: "#22c55e", theme: "christmas" },
+  { pos: [-58, -1.6, -69.5], size: 4.5, treeColor: "#16a34a", theme: "christmas" },
 ];
 
 // Winding pastel stepping stones connecting all zones
@@ -410,6 +469,8 @@ export const STAR_SPOTS: Vec3[] = [
   [-45.8, 1.1, 2.0],    // 8. Frozen Land Ice Palace Gazebo Star
   [47.2, 1.1, 2.0],     // 9. Dinosaur Land Tropical Jungle Star
   [0, 1.1, 46.8],       // 10. My Melody & Kuromi Land Friendship Monument Star
+  [-55.4, 1.1, -41.0],  // 11. Christmas Land Gingerbread House (in front of its candy door)
+  [-47.5, 1.1, -50.0],  // 12. Santa's Workshop (in front of the door)
 ];
 
 export const HEART_TRAIL: Vec3[] = [
@@ -555,6 +616,29 @@ export const HEART_TRAIL: Vec3[] = [
   [13.0, 0.72, 60.2], [15.8, 0.72, 63.0], [13.0, 0.72, 65.8], [10.2, 0.72, 63.0], [13.0, 0.72, 63.0],
   // Quiet corners: wing edges & the south fence
   [-19.0, 0.72, 42.6], [19.0, 0.72, 42.6], [-18.6, 0.72, 68.6], [18.6, 0.72, 68.6],
+  // Frozen Land's north gate, then the Candy Cane Bridge sparkling heart trail
+  [-47.5, 0.72, -18.2],
+  ...[1 / 6, 3 / 6, 5 / 6].map((f): Vec3 => [CHRISTMAS_BRIDGE_CENTER_X, 0.72, bridgeAlong("christmas", f)]),
+  // Christmas Land: Candy Cane Lane up to the giant tree, then a ring round the tree
+  [-47.5, 0.72, -25.6], [-47.5, 0.72, -29.0], [-47.5, 0.72, -32.4],
+  ...[30, 90, 150, 210, 270, 330].map((deg) => around(CHRISTMAS_TREE_POS, 5.6, deg, 0.72)),
+  // North to Santa's Workshop, Santa & the elves' toy bench
+  [-47.5, 0.72, -47.6], [-44.0, 0.72, -52.6], [-51.0, 0.72, -52.6], [-55.6, 0.72, -47.8],
+  // East to the sleigh's star pad, and five you can only catch flying round the tree in the sleigh
+  [-41.6, 0.72, -44.2], [-38.6, 0.72, -37.4],
+  ...[0.25, 0.4, 0.5, 0.6, 0.75].map((f): Vec3 => {
+    const [x, y, z] = sleighLoopPose(f).pos;
+    return [x, y + SLEIGH_SEAT_Y + 0.72, z];
+  }),
+  // West to the Gingerbread House, then round it
+  [-52.6, 0.72, -41.0], [-60.0, 0.72, -36.8], [-63.8, 0.72, -41.0], [-60.0, 0.72, -45.2],
+  // Snowman carolers (south-west) & floating over the bouncy presents (south-east)
+  [-54.6, 0.72, -30.2], [-62.4, 0.72, -27.4], [-40.4, 0.72, -31.6],
+  [-36.6, 2.6, -29.6], [-33.4, 2.6, -31.8], [-36.6, 2.6, -34.0],
+  // Snow globe (north-east) & the reindeer meadow (north-west)
+  [-38.4, 0.72, -55.6], [-34.5, 0.72, -51.0], [-56.4, 0.72, -55.6], [-60.0, 0.72, -50.6],
+  // Quiet corners
+  [-30.6, 0.72, -26.4], [-31.0, 0.72, -44.6], [-64.4, 0.72, -58.6], [-41.4, 0.72, -59.0],
 ];
 
 export const BOUNCE_MUSHROOMS: Vec3[] = [
@@ -731,7 +815,8 @@ export const CASTLE_STRUCTURAL_OBSTACLES: CircleObstacle[] = [
 // The original snowfield (bridge avenue, Olaf, the Ice Palace Gazebo) sits in its east half; the expansion adds the
 // Igloo Village with the penguin family (north-east), the spiral Ice Slide (north-west, see FROZEN_SLIDE_* above),
 // the Frozen Waterfall and the Ice Cave with the snow monster's den (west), the big skating pond (south) and the
-// snow-bunny pine grove (south-west).
+// snow-bunny pine grove (south-west). A gate in the middle of its north fence (x = -47.5) leads over the Candy Cane
+// Bridge to Christmas Land.
 export const FROZEN_ISLAND = { minX: -67.5, maxX: -27.5, minZ: -21.0, maxZ: 25.0 } as const;
 export const FROZEN_GAZEBO_POS: Vec3 = [-49.5, 0, 2.0];
 export const FROZEN_SNOWMAN_POS: Vec3 = [-33.6, 0, 11.2];
@@ -821,7 +906,8 @@ export const FROZEN_PINE_SPOTS: TreeSpot[] = [
   { pos: [-49.4, 0, -9.6], color: "#c4b5fd", scale: 1.3 },
   { pos: [-30.4, 0, -18.4], color: "#a5f3fc", scale: 1.25 },
   { pos: [-35.0, 0, -18.8], color: "#7dd3fc", scale: 1.1 },
-  { pos: [-51.4, 0, -18.6], color: "#99f6e4", scale: 1.3 },
+  // (the two by the north gate stand clear of the Candy Cane Archway)
+  { pos: [-53.2, 0, -18.6], color: "#99f6e4", scale: 1.3 },
   { pos: [-65.0, 0, -18.6], color: "#bae6fd", scale: 1.2 },
   { pos: [-64.6, 0, 16.6], color: "#ddd6fe", scale: 1.25 },
   { pos: [-61.6, 0, 22.2], color: "#7dd3fc", scale: 1.3 },
@@ -831,7 +917,7 @@ export const FROZEN_PINE_SPOTS: TreeSpot[] = [
   { pos: [-30.6, 0, 22.4], color: "#bae6fd", scale: 1.2 },
   { pos: [-31.0, 0, 17.0], color: "#7dd3fc", scale: 1.1 },
   { pos: [-35.6, 0, 22.8], color: "#ddd6fe", scale: 1.15 },
-  { pos: [-44.6, 0, -18.8], color: "#c4b5fd", scale: 1.1 },
+  { pos: [-52.8, 0, -15.4], color: "#c4b5fd", scale: 1.1 },
 ];
 
 // Smaller pieces from the same winter pack (instanced): rocks, snowdrifts, a stump, bushes & little snowy trees.
@@ -1063,6 +1149,157 @@ export const DINO_SKELETON_CAPSULE: CapsuleObstacle = {
   r: DINO_SKELETON_PLINTH_R,
 };
 
+// Christmas Land (North-West Island, off Frozen Land's north gate: x ∈ [-67.5, -27.5], z ∈ [-62.0, -22.0], centred on
+// [-47.5, 0, -42.0]). Candy Cane Lane leads north from the bridge to the giant Christmas tree in the middle (with a
+// toy train round it, see CHRISTMAS_TREE_* above) and on to Santa's Workshop; Santa's Sleigh waits in the east, the
+// Gingerbread House stands in the west, and the corners hold the snowman carolers (south-west), the bouncy presents
+// (south-east), the snow globe (north-east) and the reindeer meadow (north-west).
+export const CHRISTMAS_ISLAND = { minX: -67.5, maxX: -27.5, minZ: -62.0, maxZ: -22.0 } as const;
+// Santa's Workshop faces south (its door at z + 2.1); body 6.4 wide (x) × 4.2 deep, so it stands on a capsule along x
+export const SANTA_WORKSHOP_POS: Vec3 = [-47.5, 0, -55.0];
+export const SANTA_WORKSHOP_CAPSULE: CapsuleObstacle = {
+  ax: SANTA_WORKSHOP_POS[0] - 1.6,
+  az: SANTA_WORKSHOP_POS[2],
+  bx: SANTA_WORKSHOP_POS[0] + 1.6,
+  bz: SANTA_WORKSHOP_POS[2],
+  r: 2.7,
+};
+// Santa with his sack of presents, east of the door; the elves' toy bench is west of it
+export const SANTA_POS: Vec3 = [-41.4, 0, -50.2];
+export const SANTA_R = 1.25;
+export const ELF_BENCH_POS: Vec3 = [-53.6, 0, -50.4];
+export const ELF_BENCH_R = 1.35;
+// Gingerbread House (its candy door faces east, toward the tree) with two gingerbread friends out front
+export const GINGERBREAD_HOUSE_POS: Vec3 = [-60.0, 0, -41.0];
+export const GINGERBREAD_HOUSE_R = 2.6;
+export const GINGERBREAD_FRIENDS: { pos: Vec3; bow: string }[] = [
+  { pos: [-56.4, 0, -38.2], bow: "#ef4444" },
+  { pos: [-56.4, 0, -43.8], bow: "#f472b6" },
+];
+// Three singing snowmen (one blob for collisions)
+export const CAROLERS_POS: Vec3 = [-58.5, 0, -29.5];
+export const CAROLERS_R = 1.7;
+// Giant squishy presents: walk onto one to bounce, like the pink mushrooms
+export const CHRISTMAS_BOUNCE_GIFTS: Vec3[] = [
+  [-36.6, 0, -29.6],
+  [-33.4, 0, -31.8],
+  [-36.6, 0, -34.0],
+];
+export const SNOW_GLOBE_POS: Vec3 = [-34.5, 0, -54.8];
+export const SNOW_GLOBE_R = 1.9;
+// Two resting reindeer round a hay trough
+export const REINDEER_MEADOW_POS: Vec3 = [-60.0, 0, -54.6];
+export const REINDEER_MEADOW_R = 2.0;
+
+// Snowy Christmas trees from the winter pack along the fences (instanced, see FROZEN_PINE_SPOTS)
+export const CHRISTMAS_PINE_SPOTS: TreeSpot[] = [
+  // South fence, either side of the bridge gate
+  { pos: [-64.6, 0, -24.8], color: "#22c55e", scale: 1.25 },
+  { pos: [-60.0, 0, -24.6], color: "#22c55e", scale: 1.1 },
+  { pos: [-54.0, 0, -24.8], color: "#22c55e", scale: 1.2 },
+  { pos: [-41.0, 0, -24.8], color: "#22c55e", scale: 1.2 },
+  { pos: [-35.4, 0, -24.6], color: "#22c55e", scale: 1.1 },
+  { pos: [-30.2, 0, -24.8], color: "#22c55e", scale: 1.25 },
+  // West fence
+  { pos: [-64.8, 0, -33.0], color: "#22c55e", scale: 1.2 },
+  { pos: [-64.8, 0, -48.6], color: "#22c55e", scale: 1.3 },
+  { pos: [-64.6, 0, -59.0], color: "#22c55e", scale: 1.2 },
+  // East fence
+  { pos: [-30.2, 0, -34.4], color: "#22c55e", scale: 1.2 },
+  { pos: [-30.2, 0, -48.2], color: "#22c55e", scale: 1.3 },
+  { pos: [-30.2, 0, -59.2], color: "#22c55e", scale: 1.2 },
+  // North fence, either side of the workshop
+  { pos: [-56.0, 0, -59.4], color: "#22c55e", scale: 1.25 },
+  { pos: [-39.0, 0, -59.4], color: "#22c55e", scale: 1.25 },
+  // Either side of Candy Cane Lane
+  { pos: [-55.0, 0, -33.6], color: "#22c55e", scale: 1.05 },
+  { pos: [-40.0, 0, -36.4], color: "#22c55e", scale: 1.05 },
+];
+export const CHRISTMAS_PROP_SPOTS: { kind: WinterPropKind; pos: Vec3; scale: number; rotY: number }[] = [
+  { kind: "snowdrift2", pos: [-48.4, 0, -60.3], scale: 1.0, rotY: 1.57 },
+  { kind: "snowdrift1", pos: [-28.9, 0, -41.6], scale: 1.0, rotY: 0.3 },
+  { kind: "snowdrift1", pos: [-66.2, 0, -53.4], scale: 0.9, rotY: 0 },
+  { kind: "tree_small_snow", pos: [-43.6, 0, -59.6], scale: 1.1, rotY: 0.7 },
+  { kind: "tree_small_snow", pos: [-51.8, 0, -59.8], scale: 1.05, rotY: 2.4 },
+  { kind: "tree_small_snow", pos: [-64.6, 0, -28.6], scale: 1.1, rotY: 4.0 },
+  { kind: "rock2", pos: [-29.8, 0, -28.6], scale: 1.0, rotY: 1.1 },
+  { kind: "bush", pos: [-65.0, 0, -45.6], scale: 0.9, rotY: 0.5 },
+];
+
+// Giant candy canes: lining Candy Cane Lane, and dotted round the plaza
+export const CANDY_CANE_SPOTS: { pos: Vec3; scale: number; rotY: number }[] = [
+  { pos: [-50.6, 0, -27.0], scale: 1.0, rotY: 0 },
+  { pos: [-44.4, 0, -27.0], scale: 1.0, rotY: Math.PI },
+  { pos: [-50.6, 0, -31.4], scale: 1.1, rotY: 0 },
+  { pos: [-44.4, 0, -31.4], scale: 1.1, rotY: Math.PI },
+  { pos: [-52.6, 0, -47.4], scale: 1.15, rotY: 0.6 },
+  { pos: [-41.6, 0, -46.8], scale: 1.15, rotY: 2.6 },
+  { pos: [-62.6, 0, -34.6], scale: 1.0, rotY: 1.2 },
+  { pos: [-32.0, 0, -37.6], scale: 1.0, rotY: 4.2 },
+];
+// Candy-striped lamp posts with a warm glowing lantern
+export const CHRISTMAS_LAMP_SPOTS: Vec3[] = [
+  // Just inside the bridge gate & at the top of Candy Cane Lane
+  [-50.6, 0, -24.4],
+  [-44.4, 0, -24.4],
+  [-50.6, 0, -34.6],
+  [-44.4, 0, -34.6],
+  // Either side of the workshop door
+  [-50.2, 0, -50.6],
+  [-44.8, 0, -50.6],
+  // By the sleigh, the Gingerbread House & the corners
+  [-38.4, 0, -44.6],
+  [-54.6, 0, -36.4],
+  [-54.6, 0, -45.6],
+  [-54.6, 0, -27.0],
+  [-39.8, 0, -27.2],
+  [-56.8, 0, -52.2],
+  [-38.2, 0, -52.0],
+];
+// Presents out on the snow (the pile under the tree is CHRISTMAS_TREE_GIFTS)
+export const CHRISTMAS_GIFT_SPOTS: GiftSpot[] = [
+  { pos: [-57.6, 0, -33.8], scale: 1.1, boxColor: "#ef4444", ribbonColor: "#fde047" },
+  { pos: [-37.4, 0, -37.6], scale: 1.1, boxColor: "#22c55e", ribbonColor: "#ef4444" },
+  { pos: [-31.2, 0, -41.4], scale: 1.05, boxColor: "#fde047", ribbonColor: "#ef4444" },
+  { pos: [-63.8, 0, -36.8], scale: 1.0, boxColor: "#ffffff", ribbonColor: "#ef4444" },
+  { pos: [-31.0, 0, -52.0], scale: 1.1, boxColor: "#ef4444", ribbonColor: "#ffffff" },
+  { pos: [-62.6, 0, -49.6], scale: 1.0, boxColor: "#22c55e", ribbonColor: "#fde047" },
+];
+// The pile under the tree (inside its collision circle): angle round the trunk, distance from it and size
+export const CHRISTMAS_TREE_GIFTS: GiftSpot[] = (
+  [
+    [20, 1.5, 1.3, "#ef4444", "#fde047"],
+    [75, 2.2, 1.0, "#22c55e", "#ef4444"],
+    [130, 1.6, 1.15, "#fde047", "#ef4444"],
+    [185, 2.3, 0.95, "#ffffff", "#22c55e"],
+    [235, 1.5, 1.25, "#38bdf8", "#ffffff"],
+    [290, 2.2, 1.05, "#ef4444", "#ffffff"],
+    [340, 2.4, 0.9, "#f472b6", "#fde047"],
+  ] as [number, number, number, string, string][]
+).map(([deg, r, scale, boxColor, ribbonColor]) => ({
+  pos: around(CHRISTMAS_TREE_POS, r, deg),
+  scale,
+  boxColor,
+  ribbonColor,
+}));
+
+// Collision footprints of Christmas Land (the workshop and the sleigh team are CAPSULE_OBSTACLES)
+export const CHRISTMAS_OBSTACLES: CircleObstacle[] = [
+  { x: CHRISTMAS_TREE_POS[0], z: CHRISTMAS_TREE_POS[2], r: CHRISTMAS_TREE_R },
+  { x: SANTA_POS[0], z: SANTA_POS[2], r: SANTA_R },
+  { x: ELF_BENCH_POS[0], z: ELF_BENCH_POS[2], r: ELF_BENCH_R },
+  { x: GINGERBREAD_HOUSE_POS[0], z: GINGERBREAD_HOUSE_POS[2], r: GINGERBREAD_HOUSE_R },
+  ...GINGERBREAD_FRIENDS.map((g) => ({ x: g.pos[0], z: g.pos[2], r: 0.5 })),
+  { x: CAROLERS_POS[0], z: CAROLERS_POS[2], r: CAROLERS_R },
+  { x: SNOW_GLOBE_POS[0], z: SNOW_GLOBE_POS[2], r: SNOW_GLOBE_R },
+  { x: REINDEER_MEADOW_POS[0], z: REINDEER_MEADOW_POS[2], r: REINDEER_MEADOW_R },
+  ...CHRISTMAS_PINE_SPOTS.map((tr) => ({ x: tr.pos[0], z: tr.pos[2], r: 0.46 * tr.scale })),
+  ...CHRISTMAS_PROP_SPOTS.map((p) => ({ x: p.pos[0], z: p.pos[2], r: FROZEN_PROP_RADIUS[p.kind] * p.scale })),
+  ...CANDY_CANE_SPOTS.map((c) => ({ x: c.pos[0], z: c.pos[2], r: 0.3 * c.scale })),
+  ...CHRISTMAS_LAMP_SPOTS.map(([x, , z]) => ({ x, z, r: 0.32 })),
+  ...CHRISTMAS_GIFT_SPOTS.map((g) => ({ x: g.pos[0], z: g.pos[2], r: 0.48 * g.scale })),
+];
+
 export const CAPSULE_OBSTACLES: CapsuleObstacle[] = [
   // Garden playground: swing set & slide
   ...GARDEN_SPOT_CAPSULES,
@@ -1073,6 +1310,8 @@ export const CAPSULE_OBSTACLES: CapsuleObstacle[] = [
   DINO_BABY_PINK_CAPSULE,
   DINO_SKELETON_CAPSULE,
   MELODY_WHEEL_CAPSULE,
+  SANTA_WORKSHOP_CAPSULE,
+  SLEIGH_CAPSULE,
 ];
 
 // My Melody & Kuromi Land (South Island: x ∈ [-22.0, 22.0], z ∈ [28.5, 72.5], centred on [0, 0, 50.5])
@@ -1258,4 +1497,7 @@ export const CIRCLE_OBSTACLES: CircleObstacle[] = [
   { x: MELODY_STRAWBERRY_GARDEN_POS[0], z: MELODY_STRAWBERRY_GARDEN_POS[2], r: MELODY_STRAWBERRY_GARDEN_R + 0.1 },
   { x: KUROMI_MOON_SWING_POS[0], z: KUROMI_MOON_SWING_POS[2], r: 2.1 },
   { x: MELODY_TEACUPS_POS[0], z: MELODY_TEACUPS_POS[2], r: MELODY_TEACUPS_R },
+  // Christmas Land: tree, Santa, elves, Gingerbread House & friends, carolers, snow globe, reindeer, trees, candy
+  // canes, lamps & presents
+  ...CHRISTMAS_OBSTACLES,
 ];

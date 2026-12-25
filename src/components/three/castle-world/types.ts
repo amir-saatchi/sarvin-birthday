@@ -10,7 +10,9 @@ export type WalkableZoneId =
   | "dinoBridge"
   | "dino"
   | "melodyBridge"
-  | "melody";
+  | "melody"
+  | "christmasBridge"
+  | "christmas";
 
 export type WalkableZone = {
   id: WalkableZoneId;
@@ -60,7 +62,7 @@ export type BoxObstacle = {
   maxZ: number;
 };
 
-export type SkyMiniIslandTheme = "grass" | "frozen" | "castle" | "dino" | "melody";
+export type SkyMiniIslandTheme = "grass" | "frozen" | "castle" | "dino" | "melody" | "christmas";
 
 export type SkyMiniIslandSpot = {
   pos: Vec3;

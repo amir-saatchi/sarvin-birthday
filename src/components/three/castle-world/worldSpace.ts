@@ -13,6 +13,9 @@ import type { Vec3 } from "./types";
 //   meshes keep using layout coordinates)
 // - on a bridge: stretched along the bridge, so the 1 m layout strip covers the long drawn bridge
 //
+// Christmas Land hangs off Frozen Land's north edge instead of the garden, so it is moved twice: west
+// with Frozen Land and then north along its own bridge. Each band only moves one axis, so the two add up.
+//
 // Only the drawing (player, camera, pickups, things outside the land groups) and taps on the ground
 // (warpToLayout) cross between the two. The unicorn's steps are measured where she is drawn
 // (stepDrawn), so she keeps her normal speed on screen on the stretched bridges too, and pickups are
@@ -21,7 +24,7 @@ import type { Vec3 } from "./types";
 /** Extra distance between the garden and each land: each drawn bridge is 1 m + LAND_GAP long */
 export const LAND_GAP = 17;
 
-export type LandId = "castle" | "frozen" | "dino" | "melody";
+export type LandId = "castle" | "frozen" | "dino" | "melody" | "christmas";
 
 type Band = {
   land: LandId;
@@ -33,14 +36,19 @@ type Band = {
   end: number;
   /** Only points within this range on the other axis belong to the band */
   across: [number, number];
+  /** The same range where it is drawn, when another band moves this one sideways (default: `across`) */
+  acrossDrawn?: [number, number];
 };
 
 // start = the garden deck's edge (GARDEN_DECK in worldData.ts), end = the land's edge
 const BANDS: Band[] = [
   { land: "dino", axis: "x", sign: 1, start: 26.5, end: 27.5, across: [-22, 26] },
-  { land: "frozen", axis: "x", sign: -1, start: 26.5, end: 27.5, across: [-22, 26] },
+  // Reaches north past Frozen Land (z -21) so Christmas Land and its bridge move west with it
+  { land: "frozen", axis: "x", sign: -1, start: 26.5, end: 27.5, across: [-63, 26], acrossDrawn: [-80, 26] },
   { land: "castle", axis: "z", sign: -1, start: 23.5, end: 24.5, across: [-26, 26] },
   { land: "melody", axis: "z", sign: 1, start: 27.5, end: 28.5, across: [-23, 23] },
+  // start = Frozen Land's north edge (FROZEN_ISLAND in worldData.ts), end = Christmas Land's south edge
+  { land: "christmas", axis: "z", sign: -1, start: 21, end: 22, across: [-68, -27], acrossDrawn: [-85, -44] },
 ];
 
 const SHIFTS: Record<LandId, Vec3> = {
@@ -48,6 +56,7 @@ const SHIFTS: Record<LandId, Vec3> = {
   frozen: [-LAND_GAP, 0, 0],
   dino: [LAND_GAP, 0, 0],
   melody: [0, 0, LAND_GAP],
+  christmas: [-LAND_GAP, 0, -LAND_GAP],
 };
 
 /** Offset of a land's group: its meshes keep their layout coordinates inside it */
@@ -92,7 +101,8 @@ export function warpToLayout(x: number, z: number): [number, number] {
   for (const b of BANDS) {
     const along = (b.axis === "x" ? x : z) * b.sign;
     const across = b.axis === "x" ? z : x;
-    if (across < b.across[0] || across > b.across[1] || along <= b.start) continue;
+    const range = b.acrossDrawn ?? b.across;
+    if (across < range[0] || across > range[1] || along <= b.start) continue;
     if (b.axis === "x") lx = stretchIn(along, b) * b.sign;
     else lz = stretchIn(along, b) * b.sign;
   }

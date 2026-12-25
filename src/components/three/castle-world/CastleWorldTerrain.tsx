@@ -24,6 +24,9 @@ import {
 } from "../MagicalDecor3D";
 import {
   Butterfly3D,
+  CandyCaneArchway3D,
+  CandyCaneBridge3D,
+  ChristmasLandPlatform3D,
   CrystalIceBridge3D,
   DinoLandPlatform3D,
   DinoLogBridge3D,
@@ -48,6 +51,7 @@ import {
 import {
   BOUNCE_MUSHROOMS,
   BUTTERFLY_SPOTS,
+  CHRISTMAS_BRIDGE_CENTER_X,
   CLOUD_SPOTS,
   CIRCLE_OBSTACLES,
   CRYSTAL_SPOTS,
@@ -167,10 +171,13 @@ function CastleWorldTerrainImpl({
           const isCastle = isl.theme === "castle";
           const isDino = isl.theme === "dino";
           const isMelody = isl.theme === "melody";
+          const isChristmas = isl.theme === "christmas";
           const isWestMelody = isMelody && isl.pos[0] < 0;
           const topColor = isFrozen
             ? "#f0f9ff"
-            : isCastle
+            : isChristmas
+              ? "#f8fafc"
+              : isCastle
               ? "#fff5fa"
               : isDino
                 ? "#65d46e"
@@ -181,7 +188,9 @@ function CastleWorldTerrainImpl({
                   : "#4ade80";
           const cliffColor = isFrozen
             ? "#38bdf8"
-            : isCastle
+            : isChristmas
+              ? "#dc2626"
+              : isCastle
               ? "#c084fc"
               : isDino
                 ? "#d97706"
@@ -202,7 +211,9 @@ function CastleWorldTerrainImpl({
                 <meshStandardMaterial color={cliffColor} roughness={isFrozen ? 0.35 : 0.85} />
               </mesh>
               {/* Trees, palms, lollipops & crystals on the islands are drawn by the batches below */}
-              {isFrozen && <FrozenPineTree3D position={[-0.4, 0.42, 0]} color={isl.treeColor} scale={1.05} />}
+              {(isFrozen || isChristmas) && (
+                <FrozenPineTree3D position={[-0.4, 0.42, 0]} color={isl.treeColor} scale={1.05} />
+              )}
             </group>
           );
         })}
@@ -320,6 +331,14 @@ function CastleWorldTerrainImpl({
       <CrystalIceBridge3D onGroundClick={onGroundClick} />
       <Land id="frozen">
         <FrozenLandPlatform3D onGroundClick={onGroundClick} />
+        {/* The gate in Frozen Land's north fence, where the Candy Cane Bridge starts */}
+        <CandyCaneArchway3D position={[CHRISTMAS_BRIDGE_CENTER_X, 0, -20.6]} />
+      </Land>
+
+      {/* North-West Christmas Land, beyond Frozen Land: Candy Cane Bridge & Floating Christmas Land */}
+      <CandyCaneBridge3D onGroundClick={onGroundClick} />
+      <Land id="christmas">
+        <ChristmasLandPlatform3D onGroundClick={onGroundClick} />
       </Land>
 
       {/* East Dinosaur Land Gateway: Jungle Archway, Dino Log Bridge & Floating Dinosaur Land */}
